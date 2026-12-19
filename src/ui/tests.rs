@@ -1,0 +1,65 @@
+use std::env;
+use std::fs;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use termforge::PixelMode;
+
+use super::*;
+use crate::store::Store;
+
+static NEXT_ID: AtomicU32 = AtomicU32::new(1);
+
+fn temp_store() -> Store {
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    Store::new(
+        env::temp_dir()
+            .join(format!("termpire-ui-test-{}-{id}", std::process::id()))
+            .join("save.txt"),
+    )
+}
+
+fn text(canvas: &Canvas) -> String {
+    let mut out = String::new();
+    for y in 0..canvas.height() {
+        for x in 0..canvas.width() {
+            out.push(canvas.get(x, y).map_or(' ', |cell| cell.ch));
+        }
+        out.push('\n');
+    }
+    out
+}
+
+#[test]
+fn camp_help_depot_and_battle_render() {
+    let store = temp_store();
+    let mut app = crate::app::App::new(store.clone(), 100, 42);
+    let camp = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
+    assert!(camp.contains("TERMPIRE"));
+    assert!(camp.contains("YOUR HUNTER"));
+    assert!(camp.contains("THE DELVE"));
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE), 101);
+    let help = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
+    assert!(help.contains("TERMPIRE · HELP"));
+
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), 102);
+    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE), 103);
+    let depot = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
+    assert!(depot.contains("DEPOT"));
+
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), 104);
+    app.handle_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE), 105);
+    let battle = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
+    assert!(battle.contains("DELVE"));
+    let _ = fs::remove_dir_all(store.path().parent().unwrap());
+}
+
+#[test]
+fn tiny_terminals_get_a_friendly_message() {
+    let store = temp_store();
+    let app = crate::app::App::new(store.clone(), 100, 42);
+    let tiny = text(&render_with_mode(&app, 40, 10, PixelMode::Quadrant));
+    assert!(tiny.contains("Terminal too small"));
+    let _ = fs::remove_dir_all(store.path().parent().unwrap());
+}
