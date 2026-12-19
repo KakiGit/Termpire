@@ -167,6 +167,7 @@ mod tests {
             level: 26,
             wave: 10,
             bosses_killed: 3,
+            encountered: 0x3ff,
         });
         assert_eq!(rewards.loot.len(), 3);
         assert_eq!(game.depot().item_count(), before + 3);
@@ -185,6 +186,7 @@ mod tests {
             level: 1,
             wave: 1,
             bosses_killed: 0,
+            encountered: 0b11,
         });
         assert!(rewards.loot.is_empty());
         assert_eq!((game.runs(), game.victories()), (1, 0));
@@ -202,6 +204,7 @@ mod tests {
             level: 3,
             wave: 2,
             bosses_killed: 0,
+            encountered: 0b101,
         });
         let profile = game.profile().clone();
         let fresh = Game::with_fresh_hero(99, profile.clone());

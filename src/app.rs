@@ -20,6 +20,31 @@ const AUTOSAVE_SECS: f64 = 30.0;
 const MESSAGE_FRESH_SECS: f64 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodexTab {
+    Bestiary,
+    Achievements,
+    Unlocks,
+}
+
+impl CodexTab {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Bestiary => Self::Achievements,
+            Self::Achievements => Self::Unlocks,
+            Self::Unlocks => Self::Bestiary,
+        }
+    }
+
+    pub fn previous(self) -> Self {
+        match self {
+            Self::Bestiary => Self::Unlocks,
+            Self::Achievements => Self::Bestiary,
+            Self::Unlocks => Self::Achievements,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Camp,
     Help,
@@ -50,6 +75,7 @@ pub struct App {
     pub(crate) depot_cursor: usize,
     pub(crate) depot_held: Option<usize>,
     pub(crate) depot_message: String,
+    pub(crate) codex_tab: CodexTab,
     battle_rewarded: bool,
     reliable_release: bool,
     holds: DirectionInput,
@@ -79,6 +105,7 @@ impl App {
             depot_cursor: 0,
             depot_held: None,
             depot_message: String::new(),
+            codex_tab: CodexTab::Bestiary,
             battle_rewarded: false,
             reliable_release: true,
             holds: DirectionInput::new(),
@@ -215,6 +242,7 @@ impl App {
                     level: battle.level,
                     wave: battle.wave_number() as u32,
                     bosses_killed: battle.bosses_killed,
+                    encountered: battle.encountered,
                 })
                 .unwrap_or(RunSummary {
                     victory: false,
@@ -223,6 +251,7 @@ impl App {
                     level: 1,
                     wave: 1,
                     bosses_killed: 0,
+                    encountered: 0,
                 });
             let rewards = self.game.finish_run(summary);
             self.battle_loot = rewards.loot;
@@ -551,6 +580,15 @@ impl App {
 
     fn key_codex(&mut self, key: KeyEvent) {
         match key.code {
+            KeyCode::Char('1') => self.codex_tab = CodexTab::Bestiary,
+            KeyCode::Char('2') => self.codex_tab = CodexTab::Achievements,
+            KeyCode::Char('3') => self.codex_tab = CodexTab::Unlocks,
+            KeyCode::Right | KeyCode::Char('d' | 'D') | KeyCode::Tab => {
+                self.codex_tab = self.codex_tab.next();
+            }
+            KeyCode::Left | KeyCode::Char('a' | 'A') => {
+                self.codex_tab = self.codex_tab.previous();
+            }
             KeyCode::Esc | KeyCode::Enter | KeyCode::Char('c' | 'C' | 'h' | 'H' | 'q' | 'Q') => {
                 self.mode = Mode::Camp;
             }

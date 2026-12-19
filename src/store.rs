@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use crate::game::{Depot, Game, Profile};
 
 const MAGIC: &str = "TERMPIRE";
-const VERSION: &str = "2";
+const VERSION: &str = "3";
 
 #[derive(Debug)]
 pub struct Saved {
@@ -167,7 +167,7 @@ fn verify_header(header: &str, body: &str) -> Result<(), String> {
         _ => return Err("not a Termpire save".to_string()),
     }
     match parts.next() {
-        Some("1") | Some("2") => {}
+        Some("1") | Some("2") | Some("3") => {}
         Some(other) => return Err(format!("unsupported save version: {other}")),
         None => return Err("missing save version".to_string()),
     }
@@ -291,6 +291,7 @@ mod tests {
             level: 6,
             wave: 2,
             bosses_killed: 1,
+            encountered: 0b111,
         });
         store.save(&game, 2222).expect("save");
         let LoadOutcome::Loaded(saved) = store.load() else {

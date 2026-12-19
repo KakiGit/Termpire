@@ -10,6 +10,10 @@ pub enum EnemyKind {
     Beetle,
     Wisp,
     Skeleton,
+    Goblin,
+    Wraith,
+    Myconid,
+    Imp,
     Golem,
 }
 
@@ -32,7 +36,7 @@ pub struct EnemyProfile {
     pub behavior: EnemyBehavior,
 }
 
-const PROFILES: [EnemyProfile; 6] = [
+const PROFILES: [EnemyProfile; 10] = [
     EnemyProfile {
         name: "Slime",
         hp: 8.0,
@@ -84,6 +88,46 @@ const PROFILES: [EnemyProfile; 6] = [
         behavior: EnemyBehavior::Chase,
     },
     EnemyProfile {
+        name: "Goblin",
+        hp: 14.0,
+        speed: 9.8,
+        damage: 2.4,
+        radius: 2.3,
+        armor: 0.0,
+        xp: 3,
+        behavior: EnemyBehavior::Weave,
+    },
+    EnemyProfile {
+        name: "Wraith",
+        hp: 20.0,
+        speed: 7.8,
+        damage: 2.8,
+        radius: 2.5,
+        armor: 0.0,
+        xp: 4,
+        behavior: EnemyBehavior::Orbit,
+    },
+    EnemyProfile {
+        name: "Myconid",
+        hp: 30.0,
+        speed: 3.8,
+        damage: 3.2,
+        radius: 3.0,
+        armor: 0.15,
+        xp: 5,
+        behavior: EnemyBehavior::Chase,
+    },
+    EnemyProfile {
+        name: "Imp",
+        hp: 16.0,
+        speed: 10.8,
+        damage: 2.2,
+        radius: 2.3,
+        armor: 0.0,
+        xp: 4,
+        behavior: EnemyBehavior::Weave,
+    },
+    EnemyProfile {
         name: "Golem",
         hp: 52.0,
         speed: 3.5,
@@ -96,12 +140,16 @@ const PROFILES: [EnemyProfile; 6] = [
 ];
 
 impl EnemyKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 10] = [
         Self::Slime,
         Self::Bat,
         Self::Beetle,
         Self::Wisp,
         Self::Skeleton,
+        Self::Goblin,
+        Self::Wraith,
+        Self::Myconid,
+        Self::Imp,
         Self::Golem,
     ];
 
@@ -112,7 +160,11 @@ impl EnemyKind {
             Self::Beetle => 2,
             Self::Wisp => 3,
             Self::Skeleton => 4,
-            Self::Golem => 5,
+            Self::Goblin => 5,
+            Self::Wraith => 6,
+            Self::Myconid => 7,
+            Self::Imp => 8,
+            Self::Golem => 9,
         }
     }
 
@@ -122,6 +174,44 @@ impl EnemyKind {
 
     pub fn name(self) -> &'static str {
         self.profile().name
+    }
+
+    pub fn role(self) -> &'static str {
+        match self {
+            Self::Slime => "Swarm ooze",
+            Self::Bat => "Swift flyer",
+            Self::Beetle => "Armoured crawler",
+            Self::Wisp => "Arcane orbiter",
+            Self::Skeleton => "Undead sentinel",
+            Self::Goblin => "Cunning skirmisher",
+            Self::Wraith => "Restless spirit",
+            Self::Myconid => "Fungal brute",
+            Self::Imp => "Infernal trickster",
+            Self::Golem => "Heavy juggernaut",
+        }
+    }
+
+    pub fn lore(self) -> &'static str {
+        match self {
+            Self::Slime => "A wobbling ooze that arrives in numbers and never stops bouncing.",
+            Self::Bat => "A fluttering night hunter that weaves past your guard.",
+            Self::Beetle => "A plated burrower whose shell shrugs off glancing blows.",
+            Self::Wisp => "A restless lantern spirit that circles just out of reach.",
+            Self::Skeleton => "Old bones held together by moonlit spite.",
+            Self::Goblin => "A cackling scavenger that darts in for a quick cut.",
+            Self::Wraith => "A drifting shade that phases around the living.",
+            Self::Myconid => "A walking toadstool that soaks up blows and spits spores.",
+            Self::Imp => "A horned mischief-maker that flits through the dark.",
+            Self::Golem => "A stone guardian that hits like a falling tower.",
+        }
+    }
+
+    pub fn behavior_label(self) -> &'static str {
+        match self.profile().behavior {
+            EnemyBehavior::Chase => "Relentless",
+            EnemyBehavior::Weave => "Evasive",
+            EnemyBehavior::Orbit => "Orbiting",
+        }
     }
 }
 
@@ -138,70 +228,85 @@ pub const WAVE_NAMES: [&str; WAVE_COUNT] = [
     "Nightfall",
 ];
 
-const ROSTER_DUSKFALL: &[(EnemyKind, u8)] = &[(EnemyKind::Slime, 80), (EnemyKind::Bat, 20)];
+const ROSTER_DUSKFALL: &[(EnemyKind, u8)] = &[(EnemyKind::Slime, 75), (EnemyKind::Bat, 25)];
 const ROSTER_MOONRISE: &[(EnemyKind, u8)] = &[
-    (EnemyKind::Slime, 55),
-    (EnemyKind::Bat, 35),
+    (EnemyKind::Slime, 45),
+    (EnemyKind::Bat, 30),
+    (EnemyKind::Goblin, 15),
     (EnemyKind::Beetle, 10),
 ];
 const ROSTER_SILVER_MIST: &[(EnemyKind, u8)] = &[
-    (EnemyKind::Slime, 40),
-    (EnemyKind::Bat, 30),
-    (EnemyKind::Beetle, 20),
-    (EnemyKind::Wisp, 10),
+    (EnemyKind::Slime, 30),
+    (EnemyKind::Bat, 22),
+    (EnemyKind::Beetle, 16),
+    (EnemyKind::Wisp, 16),
+    (EnemyKind::Myconid, 8),
+    (EnemyKind::Goblin, 8),
 ];
 const ROSTER_HOWLING_DARK: &[(EnemyKind, u8)] = &[
-    (EnemyKind::Slime, 30),
-    (EnemyKind::Bat, 25),
-    (EnemyKind::Beetle, 20),
+    (EnemyKind::Slime, 20),
+    (EnemyKind::Bat, 20),
+    (EnemyKind::Beetle, 15),
     (EnemyKind::Wisp, 15),
-    (EnemyKind::Skeleton, 10),
+    (EnemyKind::Skeleton, 15),
+    (EnemyKind::Goblin, 10),
+    (EnemyKind::Myconid, 5),
 ];
 const ROSTER_BLOOD_MOON: &[(EnemyKind, u8)] = &[
-    (EnemyKind::Slime, 20),
-    (EnemyKind::Bat, 25),
-    (EnemyKind::Beetle, 20),
-    (EnemyKind::Wisp, 20),
-    (EnemyKind::Skeleton, 15),
+    (EnemyKind::Beetle, 10),
+    (EnemyKind::Bat, 18),
+    (EnemyKind::Wisp, 16),
+    (EnemyKind::Skeleton, 16),
+    (EnemyKind::Goblin, 18),
+    (EnemyKind::Myconid, 10),
+    (EnemyKind::Imp, 12),
 ];
 const ROSTER_WITCHLIGHT: &[(EnemyKind, u8)] = &[
-    (EnemyKind::Slime, 12),
-    (EnemyKind::Bat, 22),
-    (EnemyKind::Beetle, 20),
-    (EnemyKind::Wisp, 20),
-    (EnemyKind::Skeleton, 22),
-    (EnemyKind::Golem, 4),
+    (EnemyKind::Bat, 12),
+    (EnemyKind::Wisp, 18),
+    (EnemyKind::Skeleton, 15),
+    (EnemyKind::Goblin, 8),
+    (EnemyKind::Wraith, 15),
+    (EnemyKind::Myconid, 12),
+    (EnemyKind::Imp, 15),
+    (EnemyKind::Golem, 5),
 ];
 const ROSTER_STARFALL: &[(EnemyKind, u8)] = &[
-    (EnemyKind::Slime, 10),
-    (EnemyKind::Bat, 20),
-    (EnemyKind::Beetle, 18),
-    (EnemyKind::Wisp, 20),
-    (EnemyKind::Skeleton, 24),
-    (EnemyKind::Golem, 8),
+    (EnemyKind::Slime, 6),
+    (EnemyKind::Bat, 10),
+    (EnemyKind::Wisp, 15),
+    (EnemyKind::Skeleton, 18),
+    (EnemyKind::Wraith, 16),
+    (EnemyKind::Myconid, 10),
+    (EnemyKind::Imp, 15),
+    (EnemyKind::Golem, 10),
 ];
 const ROSTER_LONG_NIGHT: &[(EnemyKind, u8)] = &[
-    (EnemyKind::Slime, 8),
-    (EnemyKind::Bat, 18),
-    (EnemyKind::Beetle, 16),
-    (EnemyKind::Wisp, 20),
-    (EnemyKind::Skeleton, 26),
-    (EnemyKind::Golem, 12),
+    (EnemyKind::Bat, 8),
+    (EnemyKind::Wisp, 12),
+    (EnemyKind::Skeleton, 18),
+    (EnemyKind::Wraith, 18),
+    (EnemyKind::Myconid, 12),
+    (EnemyKind::Imp, 14),
+    (EnemyKind::Golem, 18),
 ];
 const ROSTER_WRAITHTIDE: &[(EnemyKind, u8)] = &[
-    (EnemyKind::Slime, 5),
-    (EnemyKind::Bat, 18),
-    (EnemyKind::Beetle, 15),
-    (EnemyKind::Wisp, 20),
-    (EnemyKind::Skeleton, 27),
-    (EnemyKind::Golem, 15),
+    (EnemyKind::Bat, 8),
+    (EnemyKind::Wisp, 14),
+    (EnemyKind::Skeleton, 14),
+    (EnemyKind::Wraith, 24),
+    (EnemyKind::Myconid, 10),
+    (EnemyKind::Imp, 14),
+    (EnemyKind::Golem, 16),
 ];
 const ROSTER_NIGHTFALL: &[(EnemyKind, u8)] = &[
-    (EnemyKind::Bat, 15),
-    (EnemyKind::Beetle, 15),
-    (EnemyKind::Wisp, 20),
-    (EnemyKind::Skeleton, 30),
-    (EnemyKind::Golem, 20),
+    (EnemyKind::Bat, 8),
+    (EnemyKind::Wisp, 10),
+    (EnemyKind::Skeleton, 16),
+    (EnemyKind::Wraith, 22),
+    (EnemyKind::Myconid, 12),
+    (EnemyKind::Imp, 14),
+    (EnemyKind::Golem, 18),
 ];
 
 const ROSTERS: [&[(EnemyKind, u8)]; WAVE_COUNT] = [
@@ -237,6 +342,18 @@ pub fn boss_title(wave: usize) -> &'static str {
     }
 }
 
+/// First wave in which an enemy archetype can appear.
+pub fn first_wave(kind: EnemyKind) -> usize {
+    (0..WAVE_COUNT)
+        .find(|wave| {
+            roster_for_wave(*wave)
+                .iter()
+                .any(|(candidate, _)| *candidate == kind)
+        })
+        .unwrap_or(0)
+        + 1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,6 +369,7 @@ mod tests {
         }
         assert_eq!(names.len(), EnemyKind::ALL.len());
         assert_eq!(stats.len(), EnemyKind::ALL.len());
+        assert_eq!(EnemyKind::ALL.len(), 10);
         assert!(EnemyKind::Golem.profile().armor > 0.0);
         assert!(EnemyKind::Bat.profile().behavior == EnemyBehavior::Weave);
     }
@@ -274,6 +392,10 @@ mod tests {
                     .sum::<u32>()
                     > 0
             );
+        }
+        for kind in EnemyKind::ALL {
+            let wave = first_wave(kind);
+            assert!((1..=WAVE_COUNT).contains(&wave));
         }
     }
 }

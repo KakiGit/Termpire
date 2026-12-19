@@ -3,6 +3,7 @@ mod camp;
 mod camp_art;
 mod codex;
 mod depot;
+mod enemy_art;
 mod hero_art;
 mod item_art;
 mod pixel;
@@ -126,7 +127,7 @@ pub fn render_into(app: &App, canvas: &mut Canvas, graphics: &mut EngineGraphics
         }
         Mode::Depot => depot::draw_depot(canvas, app, graphics.mode()),
         Mode::Battle => battle::draw_battle(canvas, app, color, graphics),
-        Mode::Codex => codex::draw_codex(canvas, app),
+        Mode::Codex => codex::draw_codex(canvas, app, graphics.mode()),
         Mode::Recover => draw_recover(canvas, app),
     }
 }

@@ -86,25 +86,3 @@ pub(crate) fn hero_look(palette: u8) -> HeroLook {
         accent: Rgb::hex(accent),
     }
 }
-
-/// Map one hero sprite character to its palette color, with hit-flash support.
-pub(crate) fn hero_color(look: HeroLook, ch: char, flash: f64) -> Option<Rgb> {
-    let color = match ch {
-        'o' => OUTLINE,
-        'h' => look.hair,
-        'l' => look.body_light,
-        's' => SKIN,
-        'e' => EYE,
-        'w' => WHITE,
-        'p' => BLUSH,
-        'm' => MOUTH,
-        'c' => look.accent,
-        'v' => look.accent.shade(0.72),
-        'b' => look.body,
-        'd' => look.body_dark,
-        'g' => GOLD_TRIM,
-        'B' => BOOT,
-        _ => return None,
-    };
-    Some(color.lerp(WHITE, flash))
-}

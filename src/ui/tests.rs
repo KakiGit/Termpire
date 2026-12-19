@@ -93,15 +93,43 @@ fn boon_overlay_and_compact_codex_render() {
     }
     app.tick(0.05, 102);
     let battle = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
-    assert!(battle.contains("LEVEL UP"));
     assert!(battle.contains("Choose a Nightfall Boon"));
-    assert!(battle.contains("Delve".to_uppercase().as_str()) || battle.contains("DELVE"));
+    assert!(battle.contains("L E V E L") || battle.contains("LEVEL UP"));
+    assert!(battle.contains("DELVE"));
 
     app.handle_key(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE), 103);
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), 104);
     app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE), 105);
     let compact = text(&render_with_mode(&app, 50, 13, PixelMode::Quadrant));
     assert!(compact.contains("CODEX"));
+    let _ = fs::remove_dir_all(store.path().parent().unwrap());
+}
+
+#[test]
+fn codex_tabs_and_bestiary_track_encounters() {
+    let store = temp_store();
+    let mut app = crate::app::App::new(store.clone(), 100, 42);
+    app.game.finish_run(crate::game::RunSummary {
+        victory: false,
+        kills: 40,
+        elapsed: 120.0,
+        level: 4,
+        wave: 2,
+        bosses_killed: 0,
+        encountered: 0b11,
+    });
+    app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE), 101);
+    let bestiary = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
+    assert!(bestiary.contains("BESTIARY"));
+    assert!(bestiary.contains("Slime"));
+    assert!(bestiary.contains("SEEN"));
+    assert!(bestiary.contains("? ? ?"));
+    app.handle_key(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE), 102);
+    assert_eq!(app.codex_tab, crate::app::CodexTab::Achievements);
+    app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), 103);
+    assert_eq!(app.codex_tab, crate::app::CodexTab::Unlocks);
+    let unlocks = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
+    assert!(unlocks.contains("UNLOCKED"));
     let _ = fs::remove_dir_all(store.path().parent().unwrap());
 }
 

@@ -1,5 +1,6 @@
 //! Persistent hunter profile: lifetime stats, achievements, and unlocks.
 
+use crate::game::enemies::EnemyKind;
 use crate::game::items::Item;
 
 pub const ACHIEVEMENT_COUNT: usize = 14;
@@ -210,6 +211,7 @@ pub struct Profile {
     pub epic_items: u32,
     pub legendary_items: u32,
     pub total_loot: u32,
+    encountered: u16,
     achievement_bits: u32,
     unlock_bits: u32,
 }
@@ -228,6 +230,7 @@ impl Default for Profile {
             epic_items: 0,
             legendary_items: 0,
             total_loot: 0,
+            encountered: 0,
             achievement_bits: 0,
             unlock_bits: 0,
         }
@@ -242,6 +245,7 @@ pub struct RunSummary {
     pub level: u32,
     pub wave: u32,
     pub bosses_killed: u32,
+    pub encountered: u16,
 }
 
 #[derive(Debug, Clone)]
@@ -272,6 +276,17 @@ impl Profile {
         Achievement::ALL
             .iter()
             .filter(|achievement| self.has_achievement(**achievement))
+            .count()
+    }
+
+    pub fn has_encountered(&self, kind: EnemyKind) -> bool {
+        self.encountered & (1 << kind.index()) != 0
+    }
+
+    pub fn encountered_count(&self) -> usize {
+        EnemyKind::ALL
+            .iter()
+            .filter(|kind| self.has_encountered(**kind))
             .count()
     }
 
@@ -322,6 +337,7 @@ impl Profile {
             .bosses_killed
             .saturating_add(u64::from(summary.bosses_killed));
         self.best_level = self.best_level.max(summary.level.max(1));
+        self.encountered |= summary.encountered;
     }
 
     pub fn record_loot(&mut self, loot: &[Item]) {
@@ -344,6 +360,7 @@ impl Profile {
         self.achievement_bits &= valid;
         let valid = (1u32 << UNLOCK_COUNT) - 1;
         self.unlock_bits &= valid;
+        self.encountered &= (1u16 << EnemyKind::ALL.len()) - 1;
         self.victories = self.victories.min(self.runs);
         self.best_level = self.best_level.max(1);
         self.best_wave = self.best_wave.min(10);
@@ -353,7 +370,7 @@ impl Profile {
 
     pub fn encode(&self) -> String {
         format!(
-            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             self.runs,
             self.victories,
             self.total_kills,
@@ -365,6 +382,7 @@ impl Profile {
             self.epic_items,
             self.legendary_items,
             self.total_loot,
+            self.encountered,
             self.achievement_bits,
             self.unlock_bits
         )
@@ -372,7 +390,7 @@ impl Profile {
 
     pub fn decode(text: &str) -> Result<Self, String> {
         let parts: Vec<&str> = text.split(':').collect();
-        if parts.len() != 13 {
+        if parts.len() != 14 && parts.len() != 13 {
             return Err("invalid profile field".to_string());
         }
         let parse_u32 = |index: usize, key: &str| -> Result<u32, String> {
@@ -384,6 +402,20 @@ impl Profile {
             parts[index]
                 .parse()
                 .map_err(|_| format!("invalid profile {key}"))
+        };
+        let legacy = parts.len() == 13;
+        let bits_offset = usize::from(!legacy);
+        let parse_bits = |index: usize, key: &str| -> Result<u32, String> {
+            parts[index + bits_offset]
+                .parse()
+                .map_err(|_| format!("invalid profile {key}"))
+        };
+        let encountered = if legacy {
+            0
+        } else {
+            parts[11]
+                .parse()
+                .map_err(|_| "invalid profile encounters".to_string())?
         };
         Ok(Self {
             runs: parse_u32(0, "runs")?,
@@ -397,8 +429,9 @@ impl Profile {
             epic_items: parse_u32(8, "epic_items")?,
             legendary_items: parse_u32(9, "legendary_items")?,
             total_loot: parse_u32(10, "total_loot")?,
-            achievement_bits: parse_u32(11, "achievements")?,
-            unlock_bits: parse_u32(12, "unlocks")?,
+            encountered,
+            achievement_bits: parse_bits(11, "achievements")?,
+            unlock_bits: parse_bits(12, "unlocks")?,
         })
     }
 }
@@ -425,6 +458,7 @@ mod tests {
             level: 5,
             wave: 2,
             bosses_killed: 1,
+            encountered: 0b101,
         });
         let achievements = profile.grant_achievements();
         assert!(achievements.contains(&Achievement::FirstSteps));
@@ -448,6 +482,7 @@ mod tests {
             level: 26,
             wave: 10,
             bosses_killed: 3,
+            encountered: 0xffff,
         });
         let text = profile.encode();
         let decoded = Profile::decode(&text).expect("decode");

@@ -40,6 +40,20 @@ impl Boon {
         }
     }
 
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Edge => "DMG",
+            Self::Fury => "SPD",
+            Self::Vitality => "HP",
+            Self::Swiftness => "MOV",
+            Self::Keen => "CRT",
+            Self::Aegis => "DEF",
+            Self::Regen => "REG",
+            Self::Greed => "XP",
+            Self::Multishot => "MULTI",
+        }
+    }
+
     pub fn description(self) -> &'static str {
         match self {
             Self::Edge => "+12% weapon damage",

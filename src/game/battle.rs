@@ -142,6 +142,7 @@ pub struct Battle {
     pub swing_timer: f64,
     pub player_hit_flash: f64,
     pub character_palette: u8,
+    pub encountered: u16,
     pub wave: usize,
     pub level: u32,
     pub xp: u32,
@@ -231,6 +232,7 @@ impl Battle {
             swing_timer: 0.0,
             player_hit_flash: 0.0,
             character_palette: character.palette,
+            encountered: 0,
             wave: 0,
             level: 1,
             xp: 0,
@@ -441,6 +443,7 @@ impl Battle {
     }
 
     fn spawn_enemy(&mut self, kind: EnemyKind, x: f64, y: f64, elite: bool, boss: bool) {
+        self.encountered |= 1 << kind.index();
         let profile = kind.profile();
         let progress = self.progress();
         let wave = self.wave as f64;
@@ -1137,6 +1140,7 @@ mod tests {
             level: 25,
             wave: 10,
             bosses_killed: 3,
+            encountered: 0x3ff,
         });
         let mut battle = Battle::new(&game, 21);
         assert!(battle.second_wind);
@@ -1158,6 +1162,7 @@ mod tests {
             level: 2,
             wave: 1,
             bosses_killed: 0,
+            encountered: 0b1,
         });
         let battle = Battle::new(&game, 13);
         assert!(battle.move_speed_mult > 1.0);

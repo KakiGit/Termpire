@@ -331,11 +331,20 @@ fn draw_actions(canvas: &mut Canvas, x: i32, y: i32, max_w: i32, compact: bool, 
             ("[C]", "Codex"),
         ]
     };
+    let seg_total: i32 = items
+        .iter()
+        .map(|(key, label)| key.chars().count() as i32 + 1 + label.chars().count() as i32)
+        .sum();
+    let gap = if seg_total + 2 * (items.len() as i32 - 1) <= max_w {
+        2
+    } else {
+        1
+    };
     let mut cx = x;
     let end = x + max_w;
     for (index, (key, label)) in items.iter().enumerate() {
         if index > 0 {
-            cx += 2;
+            cx += gap;
         }
         let seg_w = key.chars().count() as i32 + 1 + label.chars().count() as i32;
         if cx + seg_w > end {
