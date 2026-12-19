@@ -14,6 +14,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifi
 use crossterm::style::Color;
 
 use crate::app::{App, Mode};
+use crate::game::battle::BATTLE_DURATION;
 use crate::game::items::{
     Appearance, Depot, Item, ItemKind as GearKind, Rarity, StatKind, Stats, Synergy, SynergyTarget,
 };
@@ -396,9 +397,16 @@ pub fn capture_battle(output_dir: &Path) -> io::Result<()> {
         return Err(io::Error::other("battle did not start"));
     }
 
-    // Start near the late-game swarm and warm up without recording.
+    // Start in the final wave near the 30-minute finish with a leveled build.
     if let Some(battle) = r.app.battle.as_mut() {
-        battle.time = 37.0;
+        battle.time = BATTLE_DURATION - 8.0;
+        battle.level = 18;
+        battle.xp = 90;
+        battle.xp_next = 240;
+        battle.damage_mult = 2.4;
+        battle.attack_speed_mult = 1.5;
+        battle.extra_shots = 2;
+        battle.area_mult = 1.4;
     }
     let mut held = [false; 4];
     for step in 0..40 {
@@ -409,6 +417,7 @@ pub fn capture_battle(output_dir: &Path) -> io::Result<()> {
     r.mark("battle");
     let mut battle_frames = 0usize;
     let mut prepared_loot = false;
+    let mut choice_frames = 0usize;
     while r.app.mode == Mode::Battle && battle_frames < 220 {
         let finished = r
             .app
@@ -417,6 +426,22 @@ pub fn capture_battle(output_dir: &Path) -> io::Result<()> {
             .is_some_and(|battle| battle.finished());
         if finished {
             break;
+        }
+        if r.app
+            .battle
+            .as_ref()
+            .is_some_and(|battle| battle.choices_open())
+        {
+            // Let the level-up card sit on screen briefly, then take boon #1.
+            if choice_frames >= 5 {
+                r.press(KeyCode::Char('1'));
+                choice_frames = 0;
+            } else {
+                choice_frames += 1;
+            }
+            r.step()?;
+            battle_frames += 1;
+            continue;
         }
         let mut battle_time = 0.0;
         if let Some(battle) = r.app.battle.as_mut() {

@@ -62,14 +62,42 @@ fn depot_equip_saves_and_survives_reload() {
 }
 
 #[test]
+fn codex_opens_from_camp_and_returns() {
+    let store = temp_store();
+    let mut app = App::new(store.clone(), 100, 42);
+    press(&mut app, KeyCode::Char('c'), 101);
+    assert_eq!(app.mode(), Mode::Codex);
+    press(&mut app, KeyCode::Esc, 102);
+    assert_eq!(app.mode(), Mode::Camp);
+    let _ = fs::remove_dir_all(store.path().parent().unwrap());
+}
+
+#[test]
+fn boon_choice_accepts_number_keys() {
+    let store = temp_store();
+    let mut app = App::new(store.clone(), 100, 42);
+    press(&mut app, KeyCode::Char('b'), 101);
+    let battle = app.battle.as_mut().expect("battle");
+    battle.pending_level_ups = 1;
+    app.tick(0.05, 102);
+    assert!(app.battle.as_ref().unwrap().choices_open());
+    press(&mut app, KeyCode::Char('1'), 103);
+    assert_eq!(app.battle.as_ref().unwrap().boons.len(), 1);
+    assert!(!app.battle.as_ref().unwrap().choices_open());
+    let _ = fs::remove_dir_all(store.path().parent().unwrap());
+}
+
+#[test]
 fn new_hero_confirmation_replaces_progress() {
     let store = temp_store();
     let mut app = App::new(store.clone(), 100, 42);
     let seed = app.game.hero_seed;
+    let profile = app.game.profile().clone();
     press(&mut app, KeyCode::Char('n'), 101);
     assert_eq!(app.mode(), Mode::ConfirmNew);
     press(&mut app, KeyCode::Char('y'), 102);
     assert_eq!(app.mode(), Mode::Camp);
     assert_ne!(app.game.hero_seed, seed);
+    assert_eq!(app.game.profile(), &profile);
     let _ = fs::remove_dir_all(store.path().parent().unwrap());
 }

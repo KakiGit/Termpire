@@ -10,6 +10,7 @@ use crate::clock::Delta;
 use crate::game::Game;
 use crate::game::battle::{Battle, BattleState};
 use crate::game::items::{DEPOT_COLS, DEPOT_ROWS, Item};
+use crate::game::{Achievement, RunSummary, Unlock};
 use crate::store::{LoadOutcome, Saved, Store};
 use crate::ui::{self, Canvas};
 use termforge::{DirectionInput, EngineGraphics, ShellGame};
@@ -26,6 +27,7 @@ pub enum Mode {
     ConfirmNew,
     Depot,
     Battle,
+    Codex,
     Recover,
 }
 
@@ -42,6 +44,8 @@ pub struct App {
     pub(crate) anim_time: f64,
     pub(crate) battle: Option<Battle>,
     pub(crate) battle_loot: Vec<Item>,
+    pub(crate) battle_achievements: Vec<Achievement>,
+    pub(crate) battle_unlocks: Vec<Unlock>,
     pub(crate) battle_result_age: f64,
     pub(crate) depot_cursor: usize,
     pub(crate) depot_held: Option<usize>,
@@ -69,6 +73,8 @@ impl App {
             anim_time: 0.0,
             battle: None,
             battle_loot: Vec::new(),
+            battle_achievements: Vec::new(),
+            battle_unlocks: Vec::new(),
             battle_result_age: 0.0,
             depot_cursor: 0,
             depot_held: None,
@@ -149,7 +155,7 @@ impl App {
                 self.holds.clear();
                 return;
             }
-            Mode::Camp | Mode::Help | Mode::ConfirmQuit => {}
+            Mode::Camp | Mode::Help | Mode::ConfirmQuit | Mode::Codex => {}
             Mode::ConfirmNew | Mode::Recover => {
                 self.holds.clear();
                 return;
@@ -175,7 +181,7 @@ impl App {
             self.battle_loot.clear();
             self.holds.clear();
             self.mode = Mode::Camp;
-        } else if matches!(self.mode, Mode::Depot | Mode::ConfirmNew) {
+        } else if matches!(self.mode, Mode::Depot | Mode::ConfirmNew | Mode::Codex) {
             self.holds.clear();
             self.mode = Mode::Camp;
         }
@@ -199,31 +205,49 @@ impl App {
         }
         if finished && !self.battle_rewarded {
             self.battle_rewarded = true;
-            let (victory, kills, time) = self
+            let summary = self
                 .battle
                 .as_ref()
-                .map(|battle| {
-                    (
-                        battle.state == BattleState::Victory,
-                        battle.kills,
-                        battle.time,
-                    )
+                .map(|battle| RunSummary {
+                    victory: battle.state == BattleState::Victory,
+                    kills: battle.kills,
+                    elapsed: battle.time,
+                    level: battle.level,
+                    wave: battle.wave_number() as u32,
+                    bosses_killed: battle.bosses_killed,
                 })
-                .unwrap_or((false, 0, 0.0));
-            self.battle_loot = self.game.finish_run(victory, kills, time);
-            self.log_run_result(victory, kills);
+                .unwrap_or(RunSummary {
+                    victory: false,
+                    kills: 0,
+                    elapsed: 0.0,
+                    level: 1,
+                    wave: 1,
+                    bosses_killed: 0,
+                });
+            let rewards = self.game.finish_run(summary);
+            self.battle_loot = rewards.loot;
+            self.battle_achievements = rewards.achievements;
+            self.battle_unlocks = rewards.unlocks;
+            self.log_run_result(summary);
             self.autosave = 0.0;
             self.save_now(now);
         }
     }
 
-    fn log_run_result(&mut self, victory: bool, kills: u32) {
-        let summary = if victory {
-            format!("Delve cleared with {kills} kills!")
+    fn log_run_result(&mut self, summary: RunSummary) {
+        let minutes = crate::game::progression::format_duration(summary.elapsed);
+        let text = if summary.victory {
+            format!(
+                "Delve cleared in {minutes} with {} kills at level {}!",
+                summary.kills, summary.level
+            )
         } else {
-            format!("Returned from the Delve after {kills} kills.")
+            format!(
+                "Returned from wave {} after {minutes} ({} kills).",
+                summary.wave, summary.kills
+            )
         };
-        self.log(summary);
+        self.log(text);
         if !self.battle_loot.is_empty() {
             let names: Vec<String> = self
                 .battle_loot
@@ -231,6 +255,16 @@ impl App {
                 .map(|item| format!("{} ({})", item.name, item.rarity.label()))
                 .collect();
             self.log(format!("Loot: {}.", names.join(", ")));
+        }
+        for achievement in self.battle_achievements.clone() {
+            self.log(format!("Achievement: {}", achievement.title()));
+        }
+        for unlock in self.battle_unlocks.clone() {
+            self.log(format!(
+                "Unlocked: {} — {}",
+                unlock.title(),
+                unlock.effect()
+            ));
         }
     }
 
@@ -264,6 +298,7 @@ impl App {
             Mode::ConfirmNew => self.key_confirm_new(key, now),
             Mode::Depot => self.key_depot(key, now),
             Mode::Battle => self.key_battle(key, now),
+            Mode::Codex => self.key_codex(key),
             Mode::Recover => self.key_recover(key, now, fresh_press),
         }
     }
@@ -292,7 +327,7 @@ impl App {
         let Some(battle) = self.battle.as_mut() else {
             return;
         };
-        if battle.finished() {
+        if battle.finished() || battle.choices_open() {
             return;
         }
         let scene_rows = (height_i - 2).max(1);
@@ -329,6 +364,7 @@ impl App {
                 self.mode = Mode::ConfirmNew;
             }
             KeyCode::Char('h' | 'H' | '?') => self.mode = Mode::Help,
+            KeyCode::Char('c' | 'C') => self.mode = Mode::Codex,
             KeyCode::Char('s' | 'S') => self.manual_save(now),
             KeyCode::Char('q' | 'Q') => self.open_confirm(),
             _ => {}
@@ -338,9 +374,11 @@ impl App {
     fn start_battle(&mut self, now: u64) {
         let seed = now.rotate_left(17)
             ^ self.game.hero_seed.rotate_left(7)
-            ^ u64::from(self.game.runs).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            ^ u64::from(self.game.runs()).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         self.battle = Some(Battle::new(&self.game, seed));
         self.battle_loot.clear();
+        self.battle_achievements.clear();
+        self.battle_unlocks.clear();
         self.battle_result_age = 0.0;
         self.battle_rewarded = false;
         self.holds.clear();
@@ -348,6 +386,28 @@ impl App {
     }
 
     fn key_battle(&mut self, key: KeyEvent, now: u64) {
+        if let Some(battle) = self.battle.as_mut()
+            && battle.choices_open()
+        {
+            match key.code {
+                KeyCode::Char('1') => {
+                    battle.choose_boon(0);
+                }
+                KeyCode::Char('2') => {
+                    battle.choose_boon(1);
+                }
+                KeyCode::Char('3') => {
+                    battle.choose_boon(2);
+                }
+                KeyCode::Left | KeyCode::Char('a' | 'A') => battle.move_choice(-1),
+                KeyCode::Right | KeyCode::Char('d' | 'D') => battle.move_choice(1),
+                KeyCode::Enter | KeyCode::Char(' ') => {
+                    battle.choose_selected();
+                }
+                _ => {}
+            }
+            return;
+        }
         let finished = self.battle.as_ref().is_some_and(Battle::finished);
         if finished {
             if matches!(
@@ -367,6 +427,8 @@ impl App {
     fn reset_battle(&mut self) {
         self.battle = None;
         self.battle_loot.clear();
+        self.battle_achievements.clear();
+        self.battle_unlocks.clear();
         self.battle_result_age = 0.0;
         self.battle_rewarded = false;
         self.holds.clear();
@@ -481,7 +543,17 @@ impl App {
             KeyCode::Char('h' | 'H' | '?') | KeyCode::Esc | KeyCode::Enter => {
                 self.mode = Mode::Camp;
             }
+            KeyCode::Char('c' | 'C') => self.mode = Mode::Codex,
             KeyCode::Char('q' | 'Q') => self.open_confirm(),
+            _ => {}
+        }
+    }
+
+    fn key_codex(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('c' | 'C' | 'h' | 'H' | 'q' | 'Q') => {
+                self.mode = Mode::Camp;
+            }
             _ => {}
         }
     }
@@ -499,7 +571,7 @@ impl App {
             KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
                 let seed = now.rotate_left(21)
                     ^ self.game.hero_seed.rotate_left(11)
-                    ^ u64::from(self.game.runs.saturating_add(1))
+                    ^ u64::from(self.game.runs().saturating_add(1))
                         .wrapping_mul(0x9E37_79B9_7F4A_7C15);
                 self.new_game(seed, now);
             }
@@ -530,7 +602,11 @@ impl App {
     }
 
     fn new_game(&mut self, seed: u64, now: u64) {
-        self.game = Game::new(seed);
+        self.game = if self.has_game {
+            Game::with_fresh_hero(seed, self.game.profile().clone())
+        } else {
+            Game::new(seed)
+        };
         self.has_game = true;
         self.reset_battle();
         self.depot_held = None;

@@ -321,10 +321,15 @@ fn draw_button(canvas: &mut Canvas, x: i32, y: i32, w: i32, time: f64, label: &s
 }
 
 fn draw_actions(canvas: &mut Canvas, x: i32, y: i32, max_w: i32, compact: bool, bg: C) -> i32 {
-    let items: &[(&str, &str)] = if compact && max_w < 30 {
-        &[("[D]", "Depot"), ("[N]", "New"), ("[H]", "Help")]
+    let items: &[(&str, &str)] = if compact && max_w < 31 {
+        &[("[D]", "Depot"), ("[N]", "New"), ("[C]", "Codex")]
     } else {
-        &[("[D]", "Depot"), ("[N]", "New Hero"), ("[H]", "Help")]
+        &[
+            ("[D]", "Depot"),
+            ("[N]", "New Hero"),
+            ("[H]", "Help"),
+            ("[C]", "Codex"),
+        ]
     };
     let mut cx = x;
     let end = x + max_w;
@@ -520,10 +525,10 @@ fn draw_menu_compact(canvas: &mut Canvas, app: &App, x: i32, y: i32, w: i32, h: 
         ry += 1;
     }
     if ry <= bottom {
-        let pitch = if w >= 32 {
-            "Survive 45s. Your gear auto-fires."
+        let pitch = if w >= 34 {
+            "Survive 30 min. Gear auto-fires."
         } else {
-            "Survive 45s. Auto-fire."
+            "Survive 30 min. Auto-fire."
         };
         canvas.text_on(x, ry, &clipped(pitch, w as usize), MUTED, BG, false);
         ry += 1;
@@ -589,7 +594,7 @@ fn draw_footer(canvas: &mut Canvas, y: i32, compact: bool) {
     let full_segments: &[(&str, &str)] = &[
         ("[Enter]", "Delve"),
         ("[D]", "Depot"),
-        ("[N]", "New Hero"),
+        ("[C]", "Codex"),
         ("[H]", "Help"),
         ("[S]", "Save"),
         ("[Q]", "Quit"),
@@ -597,7 +602,7 @@ fn draw_footer(canvas: &mut Canvas, y: i32, compact: bool) {
     let short_segments: &[(&str, &str)] = &[
         ("[Enter]", "Delve"),
         ("[D]", "Depot"),
-        ("[N]", "New"),
+        ("[C]", "Codex"),
         ("[Q]", "Quit"),
     ];
     let segments = if compact || footer_width(full_segments) > w - 2 {

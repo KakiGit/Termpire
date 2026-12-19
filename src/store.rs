@@ -5,10 +5,10 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use crate::game::{Depot, Game};
+use crate::game::{Depot, Game, Profile};
 
 const MAGIC: &str = "TERMPIRE";
-const VERSION: &str = "1";
+const VERSION: &str = "2";
 
 #[derive(Debug)]
 pub struct Saved {
@@ -143,8 +143,9 @@ fn encode(game: &Game, saved_at: u64) -> String {
     add(&mut body, "saved_at", saved_at);
     add(&mut body, "hero_seed", game.hero_seed);
     add(&mut body, "rng_state", game.rng.state);
-    add(&mut body, "runs", game.runs);
-    add(&mut body, "victories", game.victories);
+    add(&mut body, "runs", game.runs());
+    add(&mut body, "victories", game.victories());
+    add(&mut body, "profile", game.profile().encode());
     add(&mut body, "depot", game.depot.encode());
     let sum = checksum(body.as_bytes());
     format!("{MAGIC} {VERSION} {sum:016x}\n{body}")
@@ -166,7 +167,7 @@ fn verify_header(header: &str, body: &str) -> Result<(), String> {
         _ => return Err("not a Termpire save".to_string()),
     }
     match parts.next() {
-        Some(VERSION) => {}
+        Some("1") | Some("2") => {}
         Some(other) => return Err(format!("unsupported save version: {other}")),
         None => return Err("missing save version".to_string()),
     }
@@ -210,8 +211,16 @@ fn build_saved(fields: &HashMap<&str, &str>) -> Result<Saved, String> {
     let rng_state = parse_u64(get!("rng_state"), "rng_state")?;
     let runs = parse_u32(get!("runs"), "runs")?;
     let victories = parse_u32(get!("victories"), "victories")?;
+    let mut profile = match fields.get("profile") {
+        Some(text) => Profile::decode(text)?,
+        None => Profile::from_legacy(runs, victories),
+    };
+    if profile.runs != runs || profile.victories != victories {
+        profile.runs = runs;
+        profile.victories = victories;
+    }
     let depot = Depot::decode(get!("depot"))?;
-    let mut game = Game::restore(hero_seed, rng_state, depot, runs, victories);
+    let mut game = Game::restore(hero_seed, rng_state, depot, profile);
     game.sanitize();
     Ok(Saved {
         game,
@@ -267,6 +276,29 @@ mod tests {
         };
         assert_eq!(saved.saved_at, 1234);
         assert_eq!(saved.game, game);
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn profile_progress_and_unlocks_survive_save_load() {
+        let path = temp_path();
+        let store = Store::new(&path);
+        let mut game = Game::new(123);
+        game.finish_run(crate::game::RunSummary {
+            victory: false,
+            kills: 520,
+            elapsed: 320.0,
+            level: 6,
+            wave: 2,
+            bosses_killed: 1,
+        });
+        store.save(&game, 2222).expect("save");
+        let LoadOutcome::Loaded(saved) = store.load() else {
+            panic!("expected loaded save");
+        };
+        assert_eq!(saved.game.profile(), game.profile());
+        assert!(saved.game.profile().earned_achievements() >= 4);
+        assert!(saved.game.profile().unlocked_count() >= 3);
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 

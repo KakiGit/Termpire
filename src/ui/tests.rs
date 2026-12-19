@@ -43,14 +43,22 @@ fn camp_help_depot_and_battle_render() {
     assert!(help.contains("TERMPIRE · HELP"));
 
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), 102);
-    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE), 103);
+    app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE), 103);
+    let codex = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
+    assert!(codex.contains("CODEX"));
+    assert!(codex.contains("ACHIEVEMENTS"));
+    assert!(codex.contains("UNLOCKS"));
+
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), 104);
+    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE), 105);
     let depot = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
     assert!(depot.contains("DEPOT"));
 
-    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), 104);
-    app.handle_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE), 105);
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), 106);
+    app.handle_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE), 107);
     let battle = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
     assert!(battle.contains("DELVE"));
+    assert!(battle.contains("WAVE"));
     let _ = fs::remove_dir_all(store.path().parent().unwrap());
 }
 
@@ -72,6 +80,28 @@ fn camp_scales_from_compact_to_large() {
             || compact.contains("SWIFT")
             || compact.contains("CLEVER")
     );
+    let _ = fs::remove_dir_all(store.path().parent().unwrap());
+}
+
+#[test]
+fn boon_overlay_and_compact_codex_render() {
+    let store = temp_store();
+    let mut app = crate::app::App::new(store.clone(), 100, 42);
+    app.handle_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE), 101);
+    if let Some(battle) = app.battle.as_mut() {
+        battle.pending_level_ups = 1;
+    }
+    app.tick(0.05, 102);
+    let battle = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
+    assert!(battle.contains("LEVEL UP"));
+    assert!(battle.contains("Choose a Nightfall Boon"));
+    assert!(battle.contains("Delve".to_uppercase().as_str()) || battle.contains("DELVE"));
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE), 103);
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), 104);
+    app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE), 105);
+    let compact = text(&render_with_mode(&app, 50, 13, PixelMode::Quadrant));
+    assert!(compact.contains("CODEX"));
     let _ = fs::remove_dir_all(store.path().parent().unwrap());
 }
 

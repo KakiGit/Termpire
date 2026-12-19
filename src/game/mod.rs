@@ -1,24 +1,27 @@
 pub mod battle;
 pub mod biome;
+pub mod boons;
+pub mod enemies;
 pub mod items;
+pub mod progression;
 
-pub use battle::{Battle, BattleState};
+pub use battle::{Battle, BattleState, Boon};
 pub use items::{Character, Depot, Item, ItemKind as GearKind, Rarity, Stats};
+pub use progression::{Achievement, Profile, RunRewards, RunSummary, Unlock};
 
 use crate::rng::Rng;
 
 const HERO_SALT: u64 = 0x4857_4943_4B57_0001;
 const LOOT_SALT: u64 = 0xD31B_0001_CAFE_BABE;
 
-/// One hunter's persistent build: identity, loot roll state, and Depot.
+/// One hunter's persistent build: identity, loot roll state, Depot, and profile.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Game {
     pub(crate) hero_seed: u64,
     pub(crate) rng: Rng,
     pub(crate) character: Character,
     pub(crate) depot: Depot,
-    pub(crate) runs: u32,
-    pub(crate) victories: u32,
+    pub(crate) profile: Profile,
 }
 
 impl Game {
@@ -29,26 +32,25 @@ impl Game {
             rng: Rng::from_seed(seed ^ LOOT_SALT),
             character: Character::generate(hero_seed),
             depot: Depot::starter(hero_seed),
-            runs: 0,
-            victories: 0,
+            profile: Profile::default(),
         }
     }
 
-    pub fn restore(
-        hero_seed: u64,
-        rng_state: u64,
-        depot: Depot,
-        runs: u32,
-        victories: u32,
-    ) -> Self {
+    pub fn restore(hero_seed: u64, rng_state: u64, depot: Depot, profile: Profile) -> Self {
         Self {
             hero_seed,
             rng: Rng::from_state(rng_state),
             character: Character::generate(hero_seed),
             depot,
-            runs,
-            victories,
+            profile,
         }
+    }
+
+    /// Start a fresh hero while keeping account-wide Codex progress.
+    pub fn with_fresh_hero(seed: u64, profile: Profile) -> Self {
+        let mut game = Self::new(seed);
+        game.profile = profile;
+        game
     }
 
     pub fn character(&self) -> &Character {
@@ -63,32 +65,54 @@ impl Game {
         &mut self.depot
     }
 
+    pub fn profile(&self) -> &Profile {
+        &self.profile
+    }
+
+    pub fn has_unlock(&self, unlock: Unlock) -> bool {
+        self.profile.has_unlock(unlock)
+    }
+
     pub fn runs(&self) -> u32 {
-        self.runs
+        self.profile.runs
     }
 
     pub fn victories(&self) -> u32 {
-        self.victories
+        self.profile.victories
     }
 
     pub fn battle_stats(&self) -> Stats {
         self.character.stats.plus(self.depot.total_stats())
     }
 
-    /// Finish a Delve run: roll loot into empty Depot cubbies and count the run.
-    pub fn finish_run(&mut self, victory: bool, kills: u32, elapsed: f64) -> Vec<Item> {
+    /// Finish a Delve run: update the profile, roll loot, and grant rewards.
+    pub fn finish_run(&mut self, summary: RunSummary) -> RunRewards {
+        self.profile.record_run(summary);
+        let loot = self.roll_run_loot(summary);
+        self.profile.record_loot(&loot);
+        let achievements = self.profile.grant_achievements();
+        let unlocks = self.profile.grant_unlocks();
+        RunRewards {
+            loot,
+            achievements,
+            unlocks,
+        }
+    }
+
+    fn roll_run_loot(&mut self, summary: RunSummary) -> Vec<Item> {
+        let count = loot_count(summary);
+        let luck_bonus = (summary.kills / 20).min(20)
+            + summary.wave.min(10) * 3
+            + if summary.victory { 15 } else { 0 }
+            + if self.has_unlock(Unlock::TreasureSense) {
+                10
+            } else {
+                0
+            };
         let mut loot = Vec::new();
-        let count = if victory {
-            2
-        } else if kills >= 5 && elapsed >= 8.0 {
-            1
-        } else {
-            0
-        };
-        let luck_bonus = (kills / 8).min(22) + if victory { 12 } else { 0 };
         for index in 0..count {
             let rarity = items::roll_rarity(&mut self.rng, luck_bonus);
-            let kind = if victory && index % 2 == 1 {
+            let kind = if index % 2 == 1 {
                 items::ItemKind::Decor
             } else if self.rng.range(2) == 0 {
                 items::ItemKind::Weapon
@@ -100,17 +124,24 @@ impl Game {
                 loot.push(item);
             }
         }
-        self.runs = self.runs.saturating_add(1);
-        if victory {
-            self.victories = self.victories.saturating_add(1);
-        }
         loot
     }
 
     pub fn sanitize(&mut self) {
-        self.runs = self.runs.min(1_000_000);
-        self.victories = self.victories.min(self.runs);
+        self.profile.sanitize();
         self.character = Character::generate(self.hero_seed);
+    }
+}
+
+fn loot_count(summary: RunSummary) -> u32 {
+    if summary.victory {
+        3
+    } else if summary.elapsed >= 90.0 || summary.wave >= 2 {
+        2
+    } else if summary.kills >= 5 && summary.elapsed >= 8.0 {
+        1
+    } else {
+        0
     }
 }
 
@@ -126,20 +157,55 @@ mod tests {
     }
 
     #[test]
-    fn a_victory_awards_two_items_and_counts_the_run() {
+    fn a_victory_awards_three_items_and_unlocks_progression() {
         let mut game = Game::new(7);
         let before = game.depot().item_count();
-        let loot = game.finish_run(true, 40, 45.0);
-        assert_eq!(loot.len(), 2);
-        assert_eq!(game.depot().item_count(), before + 2);
+        let rewards = game.finish_run(RunSummary {
+            victory: true,
+            kills: 400,
+            elapsed: 1800.0,
+            level: 26,
+            wave: 10,
+            bosses_killed: 3,
+        });
+        assert_eq!(rewards.loot.len(), 3);
+        assert_eq!(game.depot().item_count(), before + 3);
         assert_eq!((game.runs(), game.victories()), (1, 1));
+        assert!(game.has_unlock(Unlock::DelversOath));
+        assert!(game.profile().has_achievement(Achievement::Dawnbreaker));
     }
 
     #[test]
     fn a_short_defeat_awards_nothing() {
         let mut game = Game::new(7);
-        let loot = game.finish_run(false, 2, 5.0);
-        assert!(loot.is_empty());
+        let rewards = game.finish_run(RunSummary {
+            victory: false,
+            kills: 2,
+            elapsed: 5.0,
+            level: 1,
+            wave: 1,
+            bosses_killed: 0,
+        });
+        assert!(rewards.loot.is_empty());
         assert_eq!((game.runs(), game.victories()), (1, 0));
+        assert!(rewards.achievements.contains(&Achievement::FirstSteps));
+        assert!(rewards.unlocks.contains(&Unlock::Trailblazer));
+    }
+
+    #[test]
+    fn a_fresh_hero_keeps_profile_progress() {
+        let mut game = Game::new(7);
+        game.finish_run(RunSummary {
+            victory: false,
+            kills: 40,
+            elapsed: 100.0,
+            level: 3,
+            wave: 2,
+            bosses_killed: 0,
+        });
+        let profile = game.profile().clone();
+        let fresh = Game::with_fresh_hero(99, profile.clone());
+        assert_eq!(fresh.profile(), &profile);
+        assert_ne!(fresh.character().seed, game.character().seed);
     }
 }

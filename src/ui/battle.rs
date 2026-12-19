@@ -2,12 +2,16 @@ use crossterm::style::Color as C;
 
 use crate::app::App;
 use crate::game::battle::{
-    Battle, BattleState, Enemy, EnemyKind, Particle, ParticleKind, Pickup, Projectile,
+    Battle, BattleState, Boon, Enemy, EnemyKind, Particle, ParticleKind, Pickup, PickupKind,
+    Projectile, WAVE_COUNT,
 };
 use crate::game::biome::{Biome, BiomeMap};
+use crate::game::enemies::boss_title;
 use crate::game::items::{Appearance, DEPOT_SLOTS, ItemKind, Rarity};
+use crate::game::progression::format_duration;
 use termforge::{EngineGraphics, PixelMode, SceneImage};
 
+use super::hero_art::{BIG_HERO_SPRITE, HeroLook, hero_color, hero_look};
 use super::item_art;
 use super::pixel::{PixelCanvas, Rgb, hash2};
 use super::{
@@ -19,15 +23,11 @@ const WHITE: Rgb = Rgb::hex(0xFFFDF8);
 const GOLD: Rgb = Rgb::hex(0xFFD86B);
 const PINK: Rgb = Rgb::hex(0xFF7FA8);
 const MINT: Rgb = Rgb::hex(0x9BE8B8);
-
-const CHARACTER_PALETTES: [Rgb; 6] = [
-    Rgb::hex(0xF3A8C8),
-    Rgb::hex(0x8FE3D1),
-    Rgb::hex(0xB8A7FF),
-    Rgb::hex(0x8FD8FF),
-    Rgb::hex(0xFFB7C8),
-    Rgb::hex(0xFFD08A),
-];
+const CARD_BG: C = C::Rgb {
+    r: 0x2E,
+    g: 0x22,
+    b: 0x48,
+};
 
 pub(crate) fn draw_battle(
     canvas: &mut Canvas,
@@ -101,13 +101,12 @@ pub(crate) fn draw_battle(
             false,
         );
     } else {
-        draw_footer_line(
-            canvas,
-            h - 1,
-            "WASD / Arrows / Click move   Esc flee",
-            BAR_MUTED,
-            false,
-        );
+        draw_boss_bar(canvas, battle, scene_top);
+        draw_wave_banner(canvas, battle, scene_top, scene_rows);
+        if battle.choices_open() {
+            draw_boon_overlay(canvas, battle);
+        }
+        draw_battle_footer(canvas, battle);
     }
 }
 
@@ -649,44 +648,26 @@ fn draw_player(pixels: &mut BattlePixels, battle: &Battle, camera: &BattleCamera
         return;
     }
     let (px, py) = camera.screen(battle.player_x, battle.player_y);
-    pixels.ellipse_blend(px, py + 3.0, 4.0, 1.0, Rgb::hex(0x142033), 0.35);
-    const MASK: [&str; 7] = [
-        "..a.a..", ".obbbbo", "obbbbbo", "obebebo", "ocbbbco", ".obbbbo", "..oooo.",
-    ];
-    let body = CHARACTER_PALETTES[battle.character_palette as usize % CHARACTER_PALETTES.len()];
-    let body = if battle.player_hit_flash > 0.0 {
-        body.lerp(WHITE, 0.65)
+    let look = hero_look(battle.character_palette);
+    let flash = if battle.player_hit_flash > 0.0 {
+        0.65
     } else {
-        body
+        0.0
     };
-    let outline = Rgb::hex(0x4A3B5C);
-    let accent = Rgb::hex(0xFF9EC4);
-    let left = px - 3.0;
-    let top = py - 3.0;
-    for (row, line) in MASK.iter().enumerate() {
-        for (col, ch) in line.chars().enumerate() {
-            let color = match ch {
-                'o' => outline,
-                'b' => body,
-                'a' => accent,
-                'e' => Rgb::hex(0x3E3350),
-                'c' => Rgb::hex(0xFF8FA8),
-                _ => continue,
-            };
-            pixels.fill_block(left + col as f64, top + row as f64, color);
-        }
+    pixels.ellipse_blend(px, py + 3.4, 4.2, 1.3, Rgb::hex(0x142033), 0.38);
+    pixels.ellipse_blend(px, py, 4.6, 3.4, look.accent, 0.07);
+    if pixels.scale_x >= 4.0 && pixels.scale_y >= 4.0 {
+        draw_hero_sprite(pixels, px, py, 0.32, look, flash, battle.time);
+    } else {
+        draw_compact_hero(pixels, px, py, look, flash);
     }
     for (slot, worn) in battle.worn.iter().enumerate() {
         let Some((appearance, kind)) = worn else {
             continue;
         };
         match slot {
-            1 => {
-                draw_item_icon(pixels, appearance, *kind, px, py - 7.0, 5, 1);
-            }
-            2 => {
-                draw_item_icon(pixels, appearance, *kind, px + 7.0, py, 5, 1);
-            }
+            1 => draw_item_icon(pixels, appearance, *kind, px, py - 8.0, 5, 1),
+            2 => draw_item_icon(pixels, appearance, *kind, px + 8.0, py - 1.0, 5, 1),
             _ => {}
         }
     }
@@ -698,8 +679,8 @@ fn draw_player(pixels: &mut BattlePixels, battle: &Battle, camera: &BattleCamera
     for (index, weapon) in equipped.iter().enumerate() {
         let angle = battle.time * 1.35
             + index as f64 * std::f64::consts::TAU / equipped.len().max(1) as f64;
-        let wx = px + angle.cos() * 9.0;
-        let wy = py + angle.sin() * 7.0;
+        let wx = px + angle.cos() * 9.5;
+        let wy = py + angle.sin() * 7.5;
         draw_item_icon(pixels, &weapon.appearance, ItemKind::Weapon, wx, wy, 5, 1);
     }
     if battle.swing_timer > 0.0 {
@@ -713,61 +694,176 @@ fn draw_player(pixels: &mut BattlePixels, battle: &Battle, camera: &BattleCamera
     }
 }
 
-fn enemy_colors(kind: EnemyKind) -> (Rgb, Rgb) {
+fn draw_hero_sprite(
+    pixels: &mut BattlePixels,
+    px: f64,
+    py: f64,
+    pixel: f64,
+    look: HeroLook,
+    flash: f64,
+    time: f64,
+) {
+    let rows = &BIG_HERO_SPRITE;
+    let width = rows[0].chars().count() as f64 * pixel;
+    let height = rows.len() as f64 * pixel;
+    let left = px - width / 2.0;
+    let top = py - height / 2.0 + 0.2;
+    for (row, line) in rows.iter().enumerate() {
+        for (col, ch) in line.chars().enumerate() {
+            let Some(color) = hero_color(look, ch, flash) else {
+                continue;
+            };
+            pixels.fill_blocks(
+                left + col as f64 * pixel,
+                top + row as f64 * pixel,
+                pixel,
+                pixel,
+                color,
+            );
+        }
+    }
+    // Flowing scarf tail behind the hunter.
+    for step in 0..4 {
+        let wave = (time * 3.0 + step as f64 * 0.85).sin() * 0.22;
+        let x = left - (step as f64 + 0.6) * pixel * 2.0;
+        let y = top + 14.0 * pixel + wave;
+        let color = if step == 3 {
+            look.accent.shade(0.62)
+        } else if step == 1 {
+            look.accent.shade(0.82)
+        } else {
+            look.accent
+        };
+        pixels.fill_blocks(x, y, pixel * 2.0, pixel, color.lerp(WHITE, flash));
+    }
+}
+
+fn draw_compact_hero(pixels: &mut BattlePixels, px: f64, py: f64, look: HeroLook, flash: f64) {
+    const MASK: [&str; 7] = [
+        "..a.a..", ".obbbbo", "obbbbbo", "obebebo", "ocbbbco", ".obbbbo", "..oooo.",
+    ];
+    let left = px - 3.0;
+    let top = py - 3.0;
+    for (row, line) in MASK.iter().enumerate() {
+        for (col, ch) in line.chars().enumerate() {
+            let color = match ch {
+                'o' | 'e' => super::hero_art::OUTLINE,
+                'a' => look.hair,
+                'b' => look.body,
+                'c' => look.accent,
+                _ => continue,
+            };
+            pixels.fill_blocks(
+                left + col as f64,
+                top + row as f64,
+                1.0,
+                1.0,
+                color.lerp(WHITE, flash),
+            );
+        }
+    }
+}
+
+fn enemy_palette(kind: EnemyKind) -> (Rgb, Rgb, Rgb) {
     match kind {
-        EnemyKind::Slime => (Rgb::hex(0x7FDD9A), Rgb::hex(0x4FB878)),
-        EnemyKind::Bat => (Rgb::hex(0xB8A7FF), Rgb::hex(0x8574D6)),
-        EnemyKind::Beetle => (Rgb::hex(0xFFB86B), Rgb::hex(0xD98A3C)),
-        EnemyKind::Wisp => (Rgb::hex(0x8FE3D1), Rgb::hex(0x4FC7BA)),
-        EnemyKind::Golem => (Rgb::hex(0xB0A8C0), Rgb::hex(0x776E8A)),
+        EnemyKind::Slime => (Rgb::hex(0x74D894), Rgb::hex(0x45A870), Rgb::hex(0xFFF4D6)),
+        EnemyKind::Bat => (Rgb::hex(0xB8A7FF), Rgb::hex(0x8574D6), Rgb::hex(0xFF8FA8)),
+        EnemyKind::Beetle => (Rgb::hex(0xFFB86B), Rgb::hex(0xD98A3C), Rgb::hex(0xFFF1C4)),
+        EnemyKind::Wisp => (Rgb::hex(0x8FE3D1), Rgb::hex(0x4FC7BA), Rgb::hex(0xFFF6D8)),
+        EnemyKind::Skeleton => (Rgb::hex(0xF4EAD8), Rgb::hex(0xBFB2C8), Rgb::hex(0xFF8FA8)),
+        EnemyKind::Golem => (Rgb::hex(0xB0A8C0), Rgb::hex(0x6C6380), Rgb::hex(0xFFD86B)),
+    }
+}
+
+fn enemy_sprite(kind: EnemyKind) -> &'static [&'static str] {
+    match kind {
+        EnemyKind::Slime => &["..ooo..", ".opppo.", "opwpppo", "oppppso", ".ooooo."],
+        EnemyKind::Bat => &["o.....o", "oo.o.oo", ".ooeoo.", "..opo..", "...o..."],
+        EnemyKind::Beetle => &[".ooooo.", "opppppo", "opwpppo", "oppppso", ".o.o.o."],
+        EnemyKind::Wisp => &["..oeo..", ".opppo.", "opppppo", ".oppso.", "..ooo.."],
+        EnemyKind::Skeleton => &["..ooo..", ".owewo.", "..opo..", ".opopo.", "..o.o.."],
+        EnemyKind::Golem => &[".ooooo.", "opppppo", "opwewpo", "opppppo", "oo.o.oo"],
     }
 }
 
 fn draw_enemy(pixels: &mut BattlePixels, enemy: &Enemy, camera: &BattleCamera) {
     let (px, py) = camera.screen(enemy.x, enemy.y);
-    let (mut body, shade) = enemy_colors(enemy.kind);
-    if enemy.elite {
-        body = body.lerp(GOLD, 0.25);
+    let (mut body, mut shade, accent) = enemy_palette(enemy.kind);
+    let mut outline = Rgb::hex(0x4A3B5C);
+    if enemy.boss {
+        body = body.lerp(GOLD, 0.28);
+        outline = Rgb::hex(0xFFE08A);
+    } else if enemy.elite {
+        body = body.lerp(GOLD, 0.22);
+        outline = Rgb::hex(0xB8860B);
     }
-    if enemy.hit_flash > 0.0 {
-        body = body.lerp(WHITE, 0.7);
-    }
-    let outline = if enemy.elite {
-        Rgb::hex(0xB8860B)
+    let flash = if enemy.hit_flash > 0.0 { 0.7 } else { 0.0 };
+    body = body.lerp(WHITE, flash);
+    shade = shade.lerp(WHITE, flash);
+    let outline = outline.lerp(WHITE, flash * 0.5);
+    let rows = enemy_sprite(enemy.kind);
+    let pixel = if enemy.boss {
+        1.45
+    } else if enemy.elite {
+        1.05
     } else {
-        Rgb::hex(0x4A3B5C)
+        0.88
     };
-    let mask: [&str; 5] = match enemy.kind {
-        EnemyKind::Slime => ["..o..", ".opo.", "opwpo", "opppo", ".ooo."],
-        EnemyKind::Bat => ["o...o", "oo.oo", ".opo.", "..o..", "....."],
-        EnemyKind::Beetle => [".ooo.", "opppo", "oswso", "opppo", ".o.o."],
-        EnemyKind::Wisp => ["..o..", ".opo.", "opppo", ".oso.", "..o.."],
-        EnemyKind::Golem => ["ooooo", "opppo", "opwpo", "opppo", "ooooo"],
-    };
-    let left = px - 2.0;
-    let top = py - 2.0;
-    for (row, line) in mask.iter().enumerate() {
+    let width = rows[0].chars().count() as f64 * pixel;
+    let height = rows.len() as f64 * pixel;
+    let left = px - width / 2.0;
+    let top = py - height / 2.0;
+    if enemy.boss || enemy.elite {
+        pixels.ellipse_blend(px, py, width * 0.62, height * 0.62, outline, 0.10);
+    }
+    for (row, line) in rows.iter().enumerate() {
         for (col, ch) in line.chars().enumerate() {
             let color = match ch {
                 'o' => outline,
                 'p' => body,
                 's' => shade,
-                'w' => WHITE,
+                'w' => WHITE.lerp(accent, 0.15),
+                'e' => accent,
                 _ => continue,
             };
-            pixels.fill_block(left + col as f64, top + row as f64, color);
+            pixels.fill_blocks(
+                left + col as f64 * pixel,
+                top + row as f64 * pixel,
+                pixel,
+                pixel,
+                color,
+            );
         }
     }
-    if enemy.hp < enemy.max_hp {
-        let total = 5;
+    if enemy.hp < enemy.max_hp || enemy.boss || enemy.elite {
+        let total = if enemy.boss {
+            9
+        } else if enemy.elite {
+            7
+        } else {
+            5
+        };
         let filled = ((enemy.hp / enemy.max_hp).clamp(0.0, 1.0) * f64::from(total)).ceil() as i32;
+        let bar_w = 0.6;
+        let start_x = px - total as f64 * bar_w / 2.0;
+        let bar_y = top - 1.1;
         for index in 0..total {
             let color = if index < filled {
-                Rgb::hex(0xFF8FA8)
+                if enemy.boss || enemy.elite {
+                    Rgb::hex(0xFFC857)
+                } else {
+                    Rgb::hex(0xFF8FA8)
+                }
             } else {
                 Rgb::hex(0x4A3B5C)
             };
-            pixels.fill_block(px - 2.0 + index as f64, py - 4.0, color);
+            pixels.fill_blocks(
+                start_x + index as f64 * bar_w,
+                bar_y,
+                bar_w * 0.86,
+                0.55,
+                color,
+            );
         }
     }
 }
@@ -788,16 +884,43 @@ fn draw_projectile(pixels: &mut BattlePixels, projectile: &Projectile, camera: &
 
 fn draw_pickup(pixels: &mut BattlePixels, pickup: &Pickup, camera: &BattleCamera) {
     let (px, py) = camera.screen(pickup.x, pickup.y);
-    const HEART: [&str; 4] = [".o.o.", "opppo", ".opo.", "..o.."];
-    let outline = Rgb::hex(0x7A2D4A);
-    for (row, line) in HEART.iter().enumerate() {
-        for (col, ch) in line.chars().enumerate() {
-            let color = match ch {
-                'o' => outline,
-                'p' => PINK,
-                _ => continue,
+    match pickup.kind {
+        PickupKind::Heart => {
+            const HEART: [&str; 4] = [".o.o.", "opppo", ".opo.", "..o.."];
+            let outline = Rgb::hex(0x7A2D4A);
+            for (row, line) in HEART.iter().enumerate() {
+                for (col, ch) in line.chars().enumerate() {
+                    let color = match ch {
+                        'o' => outline,
+                        'p' => PINK,
+                        _ => continue,
+                    };
+                    pixels.fill_blocks(
+                        px - 2.0 + col as f64,
+                        py - 2.0 + row as f64,
+                        1.0,
+                        1.0,
+                        color,
+                    );
+                }
+            }
+        }
+        PickupKind::Xp(value) => {
+            let color = match value {
+                0..=1 => Rgb::hex(0x8FE3D1),
+                2..=3 => Rgb::hex(0x8FD8FF),
+                4..=8 => Rgb::hex(0xC7B0FF),
+                _ => Rgb::hex(0xFFD86B),
             };
-            pixels.fill_block(px - 2.0 + col as f64, py - 2.0 + row as f64, color);
+            let big = value >= 8;
+            pixels.sparkle(px, py, color, if big { 2 } else { 1 }, 0.55);
+            pixels.fill_block(px, py, color);
+            pixels.blend_block(px, py - 1.0, WHITE, 0.8);
+            if big {
+                pixels.fill_block(px - 1.0, py, color);
+                pixels.fill_block(px + 1.0, py, color);
+                pixels.fill_block(px, py + 1.0, color);
+            }
         }
     }
 }
@@ -821,30 +944,34 @@ fn draw_particle(pixels: &mut BattlePixels, particle: &Particle, camera: &Battle
 fn draw_hud(canvas: &mut Canvas, battle: &Battle) {
     let w = canvas.width();
     canvas.fill_rect(0, 0, w, 1, ' ', BAR_INK, BAR_BG);
-    let left = if w >= 70 {
-        format!("✦ DELVE · {}", battle.biome_name())
+    let wave = format!("{}/{}", battle.wave_number(), WAVE_COUNT);
+    let left = if w >= 92 {
+        format!(
+            "✦ DELVE {wave} · {} · {}",
+            battle.wave_name(),
+            battle.biome_name()
+        )
+    } else if w >= 72 {
+        format!("✦ WAVE {wave} · {}", battle.wave_name())
     } else {
-        "✦ DELVE".to_string()
+        format!("✦ DELVE {wave}")
     };
     canvas.text_on(1, 0, &left, BAR_GOLD, BAR_BG, true);
-    let right = if w >= 80 {
+    let clock = format_duration(battle.time);
+    let right = if w >= 88 {
         format!(
-            "♥{:.0}/{:.0}  ATK {}  DEF {}  {:.0}s  Kills {}",
-            battle.hp,
-            battle.max_hp,
-            battle.stats.attack,
-            battle.stats.defense,
-            battle.time_left(),
-            battle.kills
+            "♥{:.0}/{:.0}  Lv{}  {}  Kills {}",
+            battle.hp, battle.max_hp, battle.level, clock, battle.kills
+        )
+    } else if w >= 64 {
+        format!(
+            "♥{:.0}/{:.0} Lv{} {} K{}",
+            battle.hp, battle.max_hp, battle.level, clock, battle.kills
         )
     } else {
         format!(
-            "♥{:.0}/{:.0} ATK{} {:.0}s K{}",
-            battle.hp,
-            battle.max_hp,
-            battle.stats.attack,
-            battle.time_left(),
-            battle.kills
+            "♥{:.0}/{:.0} L{} {} K{}",
+            battle.hp, battle.max_hp, battle.level, clock, battle.kills
         )
     };
     let right = clipped(
@@ -853,6 +980,159 @@ fn draw_hud(canvas: &mut Canvas, battle: &Battle) {
     );
     let sx = (w - 1 - right.chars().count() as i32).max(1);
     canvas.text_on(sx, 0, &right, BAR_INK, BAR_BG, true);
+}
+
+fn draw_battle_footer(canvas: &mut Canvas, battle: &Battle) {
+    let w = canvas.width();
+    let y = canvas.height() - 1;
+    if battle.choices_open() {
+        draw_footer_line(
+            canvas,
+            y,
+            "1/2/3 or Arrows choose a boon · Enter confirm",
+            BAR_GOLD,
+            true,
+        );
+        return;
+    }
+    canvas.fill_rect(0, y, w, 1, ' ', BAR_MUTED, super::BAR_BG_ALT);
+    let mut x = 1;
+    let level = format!("Lv {} ", battle.level);
+    canvas.text_on(x, y, &level, BAR_GOLD, super::BAR_BG_ALT, true);
+    x += level.chars().count() as i32;
+    let bar_width = if w >= 84 { 12 } else { 6 };
+    let ratio = (f64::from(battle.xp) / f64::from(battle.xp_next.max(1))).clamp(0.0, 1.0);
+    let filled = ((ratio * f64::from(bar_width)).round() as i32).clamp(0, bar_width);
+    for offset in 0..bar_width {
+        let (ch, color) = if offset < filled {
+            ('█', BAR_GOLD)
+        } else {
+            ('░', BAR_MUTED)
+        };
+        canvas.paint(x + offset, y, ch, color, super::BAR_BG_ALT, false);
+    }
+    x += bar_width;
+    let xp = format!(" {}/{} XP", battle.xp, battle.xp_next);
+    canvas.text_on(x, y, &xp, BAR_MUTED, super::BAR_BG_ALT, false);
+    x += xp.chars().count() as i32;
+    let hint = if w >= 84 {
+        "WASD / Arrows / Click move   Esc flee"
+    } else if w >= 56 {
+        "WASD/Click move · Esc flee"
+    } else {
+        "WASD/Click · Esc"
+    };
+    let hint_len = hint.chars().count() as i32;
+    if x + 2 + hint_len < w {
+        canvas.text_on(
+            w - 1 - hint_len,
+            y,
+            hint,
+            BAR_MUTED,
+            super::BAR_BG_ALT,
+            false,
+        );
+    }
+}
+
+fn draw_wave_banner(canvas: &mut Canvas, battle: &Battle, scene_top: i32, scene_rows: i32) {
+    if battle.banner_timer <= 0.0 || battle.banner_text.is_empty() || scene_rows < 4 {
+        return;
+    }
+    let w = canvas.width();
+    let text = format!("✦ {} ✦", battle.banner_text);
+    let clipped_text = clipped(&text, (w - 4).max(1) as usize);
+    let text_w = clipped_text.chars().count() as i32;
+    let x = (w - text_w) / 2;
+    let y = scene_top + scene_rows - 3;
+    canvas.fill_rect(x - 2, y, text_w + 4, 1, ' ', BAR_INK, BAR_BG);
+    canvas.text_on(x, y, &clipped_text, BAR_GOLD, BAR_BG, true);
+}
+
+fn draw_boss_bar(canvas: &mut Canvas, battle: &Battle, scene_top: i32) {
+    let Some(boss) = battle.boss() else {
+        return;
+    };
+    let w = canvas.width();
+    let title = boss_title(battle.wave);
+    let bar_w = if w >= 70 { 14 } else { 8 };
+    let ratio = (boss.hp / boss.max_hp.max(1.0)).clamp(0.0, 1.0);
+    let filled = ((ratio * f64::from(bar_w)).round() as i32).clamp(0, bar_w);
+    let label = format!(" ☠ {title} ");
+    let total = label.chars().count() as i32 + bar_w + 6;
+    let x = ((w - total) / 2).max(1);
+    let y = scene_top;
+    canvas.fill_rect(x - 1, y, total + 2, 1, ' ', BAR_INK, BAR_BG);
+    canvas.text_on(x, y, &label, BAR_GOLD, BAR_BG, true);
+    let bar_x = x + label.chars().count() as i32;
+    for offset in 0..bar_w {
+        let (ch, color) = if offset < filled {
+            ('█', BAR_GOLD)
+        } else {
+            ('░', BAR_MUTED)
+        };
+        canvas.paint(bar_x + offset, y, ch, color, BAR_BG, false);
+    }
+    let pct = format!(" {:>3.0}% ", ratio * 100.0);
+    canvas.text_on(bar_x + bar_w, y, &pct, BAR_INK, BAR_BG, true);
+}
+
+fn draw_boon_overlay(canvas: &mut Canvas, battle: &Battle) {
+    let w = canvas.width();
+    let h = canvas.height();
+    let box_w = (w - 4).clamp(46, 78);
+    let box_h = 9.min(h - 2);
+    if box_h < 8 {
+        return;
+    }
+    let x = (w - box_w) / 2;
+    let y = ((h - box_h) / 2).max(1);
+    draw_panel(canvas, x, y, box_w, box_h, BAR_BG, BAR_GOLD);
+    canvas.center_on(
+        x + 1,
+        box_w - 2,
+        y + 1,
+        &format!("✦ LEVEL UP · LEVEL {} ✦", battle.level),
+        BAR_GOLD,
+        BAR_BG,
+        true,
+    );
+    canvas.center_on(
+        x + 1,
+        box_w - 2,
+        y + 2,
+        "Choose a Nightfall Boon",
+        BAR_MUTED,
+        BAR_BG,
+        false,
+    );
+    let inner_w = (box_w - 6).max(8) as usize;
+    for (index, boon) in battle.choices.iter().enumerate().take(3) {
+        let row_y = y + 4 + index as i32;
+        let selected = index == battle.choice_cursor;
+        let (fg, bg) = if selected {
+            (BAR_BG, BAR_GOLD)
+        } else {
+            (BAR_INK, CARD_BG)
+        };
+        canvas.fill_rect(x + 2, row_y, box_w - 4, 1, ' ', fg, bg);
+        let line = clipped(&format_boon_line(index, *boon), inner_w);
+        canvas.text_on(x + 3, row_y, &line, fg, bg, selected);
+    }
+    let hint = "←/→ or 1-3 choose · Enter confirm";
+    canvas.center_on(
+        x + 1,
+        box_w - 2,
+        y + box_h - 2,
+        hint,
+        BAR_MUTED,
+        BAR_BG,
+        false,
+    );
+}
+
+fn format_boon_line(index: usize, boon: Boon) -> String {
+    format!(" {}  {} · {}", index + 1, boon.title(), boon.description())
 }
 
 fn draw_result(canvas: &mut Canvas, app: &App, battle: &Battle, graphics: &mut EngineGraphics) {
@@ -890,8 +1170,13 @@ fn draw_result(canvas: &mut Canvas, app: &App, battle: &Battle, graphics: &mut E
     rows.push((title, true, if victory { rgb_green() } else { rgb_pink() }));
     rows.push((
         format!(
-            "Time {:.0}s · Kills {} · Dealt {:.0}",
-            battle.time, battle.kills, battle.damage_dealt
+            "Wave {}/{} · {} · Lv {} · {} Kills · {} dmg",
+            battle.wave_number(),
+            WAVE_COUNT,
+            format_duration(battle.time),
+            battle.level,
+            battle.kills,
+            battle.damage_dealt.round()
         ),
         false,
         INK,
@@ -921,6 +1206,26 @@ fn draw_result(canvas: &mut Canvas, app: &App, battle: &Battle, graphics: &mut E
                 rarity_text(item.rarity),
             ));
         }
+    }
+    if !app.battle_achievements.is_empty() {
+        let names: Vec<&str> = app
+            .battle_achievements
+            .iter()
+            .map(|achievement| achievement.title())
+            .collect();
+        rows.push((
+            format!("Achievements: {}", names.join(", ")),
+            true,
+            rgb_gold(),
+        ));
+    }
+    if !app.battle_unlocks.is_empty() {
+        let names: Vec<&str> = app
+            .battle_unlocks
+            .iter()
+            .map(|unlock| unlock.title())
+            .collect();
+        rows.push((format!("Unlocked: {}", names.join(", ")), true, rgb_green()));
     }
     if !compact {
         rows.push((

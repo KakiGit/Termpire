@@ -1,7 +1,9 @@
 mod battle;
 mod camp;
 mod camp_art;
+mod codex;
 mod depot;
+mod hero_art;
 mod item_art;
 mod pixel;
 
@@ -34,38 +36,48 @@ const EDGE: C = rgb(0xFF8FB3);
 
 const CAMP_ROWS: &[(&str, bool)] = &[
     ("CONTROLS", true),
-    (" [Enter]/[B]  Start a Delve run", false),
+    (" [Enter]/[B]  Start a 30-minute Nightfall Delve", false),
     (" [D]/[I]      Open the Depot", false),
+    (
+        " [C]          Open the Codex (achievements & unlocks)",
+        false,
+    ),
     (" [WASD]/[Arrows] Move in a run / move Depot cursor", false),
+    (" [1-3]/[Enter] Delve: pick a level-up boon", false),
     (" [Enter]      Depot: pick up, place or swap", false),
     (" [E]          Depot: wear / remove selected gear", false),
     (" [X]/[Del]    Depot: discard selected item", false),
-    (" [N]          Roll a new hero (replaces progress)", false),
+    (
+        " [N]          Roll a new hero (Codex progress stays)",
+        false,
+    ),
     (" [H]/[?]      Help      [S] Save      [Q] Quit", false),
     ("RUNS", true),
     (
-        " Survive 45 seconds against escalating swarms. Weapons",
+        " Survive 10 escalating waves of 3 minutes each. Level",
+        false,
+    ),
+    (" up from XP gems to choose Nightfall boons; Wardens", false),
+    (" arrive at 09:00, 18:00 and 27:00. Clear 30:00 for", false),
+    (" 3 loot drops, or fall with progress for up to 2.", false),
+    ("CODEX & LOOT", true),
+    (" Track 14 achievements and 6 permanent unlocks that", false),
+    (
+        " empower every hunter. Arrange gear in the 4x3 Depot;",
         false,
     ),
     (
-        " auto-attack; position with WASD or click/drag. Win for",
+        " neighbours share aura bonuses and worn gear orbits.",
         false,
     ),
-    (" two loot drops, or fall with 5+ kills for one.", false),
-    ("LOOT", true),
-    (
-        " Arrange gear in the 4x3 Depot. Adjacent items share",
-        false,
-    ),
-    (" aura bonuses; worn gear orbits and protects you.", false),
 ];
 
 const COMPACT_HELP_ROWS: &[(&str, bool)] = &[
-    (" [Enter]/[B] Delve   [D] Depot", false),
+    (" [Enter]/[B] Delve   [D] Depot   [C] Codex", false),
     (" [WASD] Move   [Mouse] Click/Drag", false),
-    (" [E] Wear  [X] Drop  [N] New hero", false),
+    (" [1-3] Choose boon  [E] Wear  [X] Drop", false),
     (" [H] Help   [S] Save   [Q] Quit", false),
-    (" Survive 45s. Loot drops into the Depot.", false),
+    (" Survive 30m / 10 waves. Loot drops into the Depot.", false),
 ];
 
 pub fn render(app: &App, width: u16, height: u16) -> Canvas {
@@ -114,6 +126,7 @@ pub fn render_into(app: &App, canvas: &mut Canvas, graphics: &mut EngineGraphics
         }
         Mode::Depot => depot::draw_depot(canvas, app, graphics.mode()),
         Mode::Battle => battle::draw_battle(canvas, app, color, graphics),
+        Mode::Codex => codex::draw_codex(canvas, app),
         Mode::Recover => draw_recover(canvas, app),
     }
 }
@@ -259,7 +272,7 @@ fn draw_confirm_new(canvas: &mut Canvas) {
         x + 1,
         box_width - 2,
         y + 2,
-        "Current hero, gear, and run history will be replaced.",
+        "Hunter and Depot reset; Codex progress is kept.",
         INK,
         PAPER,
         false,

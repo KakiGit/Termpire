@@ -9,6 +9,10 @@ use std::f64::consts::TAU;
 use crate::app::App;
 use crate::game::items::{Appearance, DEPOT_COLS, DEPOT_ROWS, ItemKind};
 
+use super::hero_art::{
+    BIG_HERO_SPRITE, BLUSH, BOOT, CREAM, EYE, GOLD_TRIM, HeroLook, MOUTH, OUTLINE, SKIN,
+    SKIN_SHADE, SMALL_HERO_SPRITE, WHITE, hero_look,
+};
 use super::item_art;
 use super::pixel::{PixelCanvas, Rgb, hash2};
 
@@ -34,62 +38,12 @@ const LOGO_RAMP: [Rgb; 5] = [
     Rgb::hex(0xC27CFF),
 ];
 const LOGO_SHADOW: Rgb = Rgb::hex(0x1A0D38);
-const WHITE: Rgb = Rgb::hex(0xFFF8E8);
-const CREAM: Rgb = Rgb::hex(0xFFF2D0);
 const PINK: Rgb = Rgb::hex(0xFF8FBF);
 const LAVENDER: Rgb = Rgb::hex(0xB69CFF);
 const SKY: Rgb = Rgb::hex(0x7CC8FF);
 const MINT: Rgb = Rgb::hex(0x6FE7D2);
 const GOLD: Rgb = Rgb::hex(0xFFD166);
 const FIRE_GLOW: Rgb = Rgb::hex(0xFF9A4A);
-
-const OUTLINE: Rgb = Rgb::hex(0x24163F);
-const SKIN: Rgb = Rgb::hex(0xFFE5CC);
-const SKIN_SHADE: Rgb = Rgb::hex(0xE6AE93);
-const EYE: Rgb = Rgb::hex(0x241A38);
-const BLUSH: Rgb = Rgb::hex(0xFF8FA8);
-const MOUTH: Rgb = Rgb::hex(0xB45A70);
-const BOOT: Rgb = Rgb::hex(0x3B2A5C);
-const GOLD_TRIM: Rgb = Rgb::hex(0xFFD166);
-
-const BIG_HERO_SPRITE: [&str; 22] = [
-    ".........ooooooo.........",
-    ".......oobbbbbbboo.......",
-    "......obbbbbbbbbbbo......",
-    ".....ollllllllbbbbdo.....",
-    "....oblllllllllbbbdbo....",
-    "....obhhhhhhhhhhhhhbo....",
-    "....obhhhhssssshhhhdo....",
-    "....obhssssssssssshdo....",
-    "....obhsswessswesshdo....",
-    "....obhsseessseesshdo....",
-    "....obhspssssssspshdo....",
-    "....obhssssmmssssshdo....",
-    "....obhssssssssssshdo....",
-    "....occccccvgvcccccco....",
-    "...obutttttttttttttTbo...",
-    "....obutttttttttttTbo....",
-    "....obutttgggggtttTbo....",
-    "....obutttttttttttTbo....",
-    "...odbutttttttttttTbdo...",
-    "......oBBo.....oBBo......",
-    "......oBBo.....oBBo......",
-    ".....oBBBBo...oBBBBo.....",
-];
-
-const SMALL_HERO_SPRITE: [&str; 11] = [
-    "....ooooo....",
-    "...obbbbbo...",
-    "..oblllllbo..",
-    ".obhssssshbo.",
-    ".obhseseshbo.",
-    ".obhspspshbo.",
-    "..osssmssso..",
-    ".cobbbbbbboc.",
-    ".cobbbgggboc.",
-    "..obddddddo..",
-    "..oBBo.oBBo..",
-];
 
 const FIRE_FRAMES: [[&str; 7]; 3] = [
     [
@@ -705,40 +659,6 @@ fn paint_embers(art: &mut Art, cx: i32, base_y: i32, time: f64) {
             };
             art.px_blend(ex, ey, color, (1.0 - life) * 0.85);
         }
-    }
-}
-
-struct HeroLook {
-    body: Rgb,
-    body_light: Rgb,
-    body_dark: Rgb,
-    tunic: Rgb,
-    tunic_light: Rgb,
-    tunic_dark: Rgb,
-    hair: Rgb,
-    accent: Rgb,
-}
-
-fn hero_look(palette: u8) -> HeroLook {
-    let (body, hair, accent) = match palette % 6 {
-        0 => (0xF3A8C8, 0x6C4AB6, 0x8FE3D1),
-        1 => (0x8FE3D1, 0x7A4E9C, 0xFF9EC4),
-        2 => (0xB8A7FF, 0x9A5A2E, 0x8FD8FF),
-        3 => (0x8FD8FF, 0x4A3D9E, 0xFFD86B),
-        4 => (0xFFB7C8, 0x3F5B8C, 0xFFE08A),
-        _ => (0xFFD08A, 0x5A3E7A, 0x8FE3D1),
-    };
-    let body = Rgb::hex(body);
-    let tunic = body.lerp(Rgb::hex(0x241D4A), 0.62);
-    HeroLook {
-        body,
-        body_light: body.lerp(CREAM, 0.30),
-        body_dark: body.lerp(Rgb::hex(0x2B1C5A), 0.36),
-        tunic,
-        tunic_light: tunic.lerp(CREAM, 0.28),
-        tunic_dark: tunic.lerp(Rgb::hex(0x0D0A1E), 0.35),
-        hair: Rgb::hex(hair),
-        accent: Rgb::hex(accent),
     }
 }
 
