@@ -45,7 +45,7 @@ fn camp_help_depot_and_battle_render() {
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), 102);
     app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE), 103);
     let codex = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
-    assert!(codex.contains("CODEX"));
+    assert!(codex.contains("BESTIARY"));
     assert!(codex.contains("ACHIEVEMENTS"));
     assert!(codex.contains("UNLOCKS"));
 

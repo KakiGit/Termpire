@@ -193,16 +193,16 @@ impl EnemyKind {
 
     pub fn lore(self) -> &'static str {
         match self {
-            Self::Slime => "A wobbling ooze that arrives in numbers and never stops bouncing.",
-            Self::Bat => "A fluttering night hunter that weaves past your guard.",
-            Self::Beetle => "A plated burrower whose shell shrugs off glancing blows.",
-            Self::Wisp => "A restless lantern spirit that circles just out of reach.",
-            Self::Skeleton => "Old bones held together by moonlit spite.",
-            Self::Goblin => "A cackling scavenger that darts in for a quick cut.",
-            Self::Wraith => "A drifting shade that phases around the living.",
-            Self::Myconid => "A walking toadstool that soaks up blows and spits spores.",
-            Self::Imp => "A horned mischief-maker that flits through the dark.",
-            Self::Golem => "A stone guardian that hits like a falling tower.",
+            Self::Slime => "Wobbling acid ooze. Never alone.",
+            Self::Bat => "Weaving hunter with sharp fangs.",
+            Self::Beetle => "Armoured burrower. Hard shell.",
+            Self::Wisp => "Restless spirit circling prey.",
+            Self::Skeleton => "Old bones held by moonlit spite.",
+            Self::Goblin => "Cackling scavenger with a knife.",
+            Self::Wraith => "Drifting shade, hard to pin down.",
+            Self::Myconid => "Fungal brute with toxic spores.",
+            Self::Imp => "Horned trickster of the dark.",
+            Self::Golem => "Stone guardian. Crushing fists.",
         }
     }
 

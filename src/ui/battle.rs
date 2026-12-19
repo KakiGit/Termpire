@@ -722,7 +722,7 @@ fn draw_player(pixels: &mut BattlePixels, battle: &Battle, camera: &BattleCamera
             pixels,
             ox: px,
             oy: py - 0.4,
-            unit: 0.27,
+            unit: 0.31,
         };
         enemy_art::draw_hero(&mut sprite, look, battle.time, flash);
     } else {

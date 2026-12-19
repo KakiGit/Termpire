@@ -9,9 +9,10 @@ use crate::game::progression::{
 };
 use termforge::PixelMode;
 
+use super::camp_art;
 use super::enemy_art::{self, EnemyRank, SpriteSurface};
 use super::pixel::{PixelCanvas, Rgb};
-use super::{Canvas, clipped, colors_enabled};
+use super::{Canvas, clipped, colors_enabled, draw_panel};
 
 const fn rgb(hex: u32) -> C {
     C::Rgb {
@@ -22,9 +23,9 @@ const fn rgb(hex: u32) -> C {
 }
 
 const BG: C = rgb(0x090617);
-const HEADER_BG: C = rgb(0x1C1338);
+const SURFACE: C = rgb(0x100C24);
 const CARD: C = rgb(0x16112C);
-const CARD_LOCKED: C = rgb(0x0E0B1E);
+const CARD_LOCKED: C = rgb(0x0D0A1C);
 const BORDER: C = rgb(0x3A2E70);
 const INK: C = rgb(0xFFF6E8);
 const MUTED: C = rgb(0xC3B5E3);
@@ -33,23 +34,83 @@ const GOLD: C = rgb(0xFFD166);
 const GOLD_INK: C = rgb(0x1D1333);
 const PINK: C = rgb(0xFF8FBF);
 const MINT: C = rgb(0x6FE7D2);
+const VIOLET: C = rgb(0xB69CFF);
+const SKY: C = rgb(0x7CC8FF);
+const CORAL: C = rgb(0xFF8A8A);
+const ORANGE: C = rgb(0xFFB26B);
 
 pub(crate) fn draw_codex(canvas: &mut Canvas, app: &App, mode: PixelMode) {
     let w = canvas.width();
     let h = canvas.height();
+    let color = colors_enabled();
     canvas.fill_rect(0, 0, w, h, ' ', INK, BG);
-    canvas.fill_rect(0, 0, w, 1, ' ', GOLD, HEADER_BG);
-    canvas.text_on(1, 0, "✦ TERMPIRE · CODEX", GOLD, HEADER_BG, true);
     let profile = app.game().profile();
-    let full = w >= 80 && h >= 29;
-    if full {
-        draw_full(canvas, app, profile, w, h, mode);
+    if w >= 90 && h >= 30 {
+        draw_full(canvas, app, profile, w, h, mode, color);
     } else {
         draw_compact(canvas, app, profile, w, h);
     }
 }
 
-fn draw_tabs(canvas: &mut Canvas, app: &App, y: i32, compact: bool) {
+fn draw_full(
+    canvas: &mut Canvas,
+    app: &App,
+    profile: &Profile,
+    w: i32,
+    h: i32,
+    mode: PixelMode,
+    color: bool,
+) {
+    draw_banner(canvas, app, w, mode, color);
+    draw_tabs(canvas, app, 4, w, profile, false);
+    match app.codex_tab {
+        CodexTab::Bestiary => draw_bestiary_full(canvas, profile, w, h, mode, color),
+        CodexTab::Achievements => draw_achievements_full(canvas, profile, w),
+        CodexTab::Unlocks => draw_unlocks_full(canvas, profile, w),
+    }
+    draw_footer(canvas, h - 1, false);
+}
+
+fn draw_banner(canvas: &mut Canvas, app: &App, w: i32, mode: PixelMode, color: bool) {
+    let mut pixels = PixelCanvas::for_cells(mode, w, 4, Rgb::hex(0x060515));
+    camp_art::paint_banner(&mut pixels, app.anim_time, false);
+    if color {
+        pixels.blit_mode(canvas, 0, 0, mode);
+    } else {
+        pixels.blit_mono(canvas, 0, 0);
+    }
+    // Keep the pixel sky visible behind the subtitle and meta text.
+    let subtitle = "N I G H T F A L L   C O D E X";
+    let sx = (w - subtitle.chars().count() as i32) / 2;
+    draw_gradient_keep_bg(
+        canvas,
+        sx,
+        3,
+        subtitle,
+        &[Rgb::hex(0xD8C7FF), Rgb::hex(0xFF9CC8)],
+    );
+    paint_text_keep_bg(canvas, 2, 0, "C / Esc  back", MUTED, false);
+    let stats = if w >= 104 {
+        format!(
+            "RUNS {} · WINS {} · BEST {}",
+            app.game().runs(),
+            app.game().victories(),
+            format_duration(f64::from(app.game().profile().best_time))
+        )
+    } else {
+        format!(
+            "WINS {} · BEST {}",
+            app.game().victories(),
+            format_duration(f64::from(app.game().profile().best_time))
+        )
+    };
+    let mx = (w - stats.chars().count() as i32 - 2).max(1);
+    if mx > 30 {
+        paint_text_keep_bg(canvas, mx, 0, &stats, PINK, true);
+    }
+}
+
+fn draw_tabs(canvas: &mut Canvas, app: &App, y: i32, w: i32, profile: &Profile, compact: bool) {
     let labels: &[(&str, &str, CodexTab)] = if compact {
         &[
             ("1", "BESTIARY", CodexTab::Bestiary),
@@ -66,77 +127,108 @@ fn draw_tabs(canvas: &mut Canvas, app: &App, y: i32, compact: bool) {
     let mut x = 1;
     for (key, label, tab) in labels {
         let selected = app.codex_tab == *tab;
-        let text = format!(" {key} {label} ");
+        let body = if selected {
+            format!(" ✦ {key} {label} ")
+        } else {
+            format!("   {key} {label} ")
+        };
         let (fg, bg) = if selected {
             (GOLD_INK, GOLD)
         } else {
-            (MUTED, rgb(0x1B1538))
+            (MUTED, rgb(0x1D1638))
         };
-        let text = clipped(&text, (canvas.width() - x).max(1) as usize);
-        let len = text.chars().count() as i32;
+        let body = clipped(&body, (w - x - 1).max(1) as usize);
+        let len = body.chars().count() as i32;
         canvas.fill_rect(x, y, len, 1, ' ', fg, bg);
-        canvas.text_on(x, y, &text, fg, bg, selected);
+        canvas.text_on(x, y, &body, fg, bg, selected);
         x += len + 1;
     }
-}
-
-fn draw_full(canvas: &mut Canvas, app: &App, profile: &Profile, w: i32, h: i32, mode: PixelMode) {
-    let back = "1-3 / ←→ tabs   ·   C / Esc back";
-    let bx = (w - 1 - back.chars().count() as i32).max(1);
-    if bx > 22 {
-        canvas.text_on(bx, 0, back, MUTED, HEADER_BG, false);
-    }
-    let stats = format!(
-        "RUNS {}  ·  WINS {}  ·  BEST {}  ·  DEEPEST WAVE {}/10  ·  BOSSES {}  ·  KILLS {}  ·  LOOT {}",
-        profile.runs,
-        profile.victories,
-        format_duration(f64::from(profile.best_time)),
-        profile.best_wave,
-        profile.bosses_killed,
-        profile.total_kills,
-        profile.total_loot
-    );
-    canvas.text_on(
-        2,
-        1,
-        &clipped(&stats, (w - 4).max(1) as usize),
-        MUTED,
-        BG,
-        true,
-    );
-    draw_tabs(canvas, app, 2, false);
-    let summary = format!(
-        "Encounters {}/10  ·  Feats {}/{}  ·  Unlocks {}/{}",
-        profile.encountered_count(),
-        profile.earned_achievements(),
-        ACHIEVEMENT_COUNT,
-        profile.unlocked_count(),
-        UNLOCK_COUNT
-    );
-    let sx = (w - 2 - summary.chars().count() as i32).max(1);
-    if sx > 44 {
-        canvas.text_on(sx, 2, &summary, DIM, BG, false);
-    }
-    match app.codex_tab {
-        CodexTab::Bestiary => draw_bestiary_full(canvas, profile, w, h, mode),
-        CodexTab::Achievements => draw_achievements_full(canvas, profile, w),
-        CodexTab::Unlocks => draw_unlocks_full(canvas, profile, w),
+    if !compact {
+        let summary = format!(
+            "Encounters {}/10  ·  Feats {}/{}  ·  Unlocks {}/{}",
+            profile.encountered_count(),
+            profile.earned_achievements(),
+            ACHIEVEMENT_COUNT,
+            profile.unlocked_count(),
+            UNLOCK_COUNT
+        );
+        let sx = (w - 2 - summary.chars().count() as i32).max(x + 1);
+        if (sx + summary.chars().count() as i32) < w {
+            canvas.text_on(sx, y, &summary, DIM, BG, false);
+        }
     }
 }
 
-fn draw_bestiary_full(canvas: &mut Canvas, profile: &Profile, w: i32, h: i32, mode: PixelMode) {
-    let color = colors_enabled();
+fn draw_footer(canvas: &mut Canvas, y: i32, compact: bool) {
+    let w = canvas.width();
+    let left = Rgb::hex(0x1E1436);
+    let right = Rgb::hex(0x322155);
+    for x in 0..w {
+        let t = if w > 1 {
+            x as f64 / f64::from(w - 1)
+        } else {
+            0.0
+        };
+        canvas.paint(x, y, ' ', MUTED, left.lerp(right, t).color(), false);
+    }
+    let segments: &[(&str, &str)] = if compact {
+        &[("[Esc]", "Back"), ("[1-3]", "Tabs")]
+    } else {
+        &[
+            ("[1]", "Bestiary"),
+            ("[2]", "Achievements"),
+            ("[3]", "Unlocks"),
+            ("[←/→]", "Switch tab"),
+            ("[C/Esc]", "Back"),
+        ]
+    };
+    let total: i32 = segments
+        .iter()
+        .map(|(key, label)| key.chars().count() as i32 + 1 + label.chars().count() as i32)
+        .sum::<i32>()
+        + 3 * (segments.len() as i32 - 1);
+    let mut cx = ((w - total) / 2).max(1);
+    for (index, (key, label)) in segments.iter().enumerate() {
+        if index > 0 {
+            paint_text_keep_bg(canvas, cx, y, " · ", DIM, false);
+            cx += 3;
+        }
+        paint_text_keep_bg(canvas, cx, y, key, GOLD, true);
+        cx += key.chars().count() as i32;
+        paint_text_keep_bg(canvas, cx, y, " ", INK, false);
+        cx += 1;
+        paint_text_keep_bg(canvas, cx, y, label, MUTED, false);
+        cx += label.chars().count() as i32;
+    }
+}
+
+fn draw_bestiary_full(
+    canvas: &mut Canvas,
+    profile: &Profile,
+    w: i32,
+    h: i32,
+    mode: PixelMode,
+    color: bool,
+) {
     let col_w = (w - 3) / 2;
+    draw_column_divider(canvas, col_w + 1, 5, h - 2);
     for (index, kind) in EnemyKind::ALL.into_iter().enumerate() {
         let col = index % 2;
         let row = index / 2;
         let x = 1 + col as i32 * (col_w + 1);
-        let y = 4 + row as i32 * 5;
+        let y = 5 + row as i32 * 5;
         if y + 4 > h - 1 {
             break;
         }
         draw_bestiary_card(canvas, profile, kind, x, y, col_w, mode, color);
     }
+}
+
+fn draw_column_divider(canvas: &mut Canvas, x: i32, top: i32, bottom: i32) {
+    for y in top..=bottom {
+        canvas.put(x, y, '│', rgb(0x2A2254));
+    }
+    canvas.put(x, top, '✦', GOLD);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -157,24 +249,31 @@ fn draw_bestiary_card(
     canvas.fill_rect(x, y, 1, 4, ' ', accent, accent);
     draw_enemy_preview(canvas, kind, seen, x + 2, y, mode, color);
 
-    let text_x = x + 11;
-    let text_w = (width - 13).max(1) as usize;
-    let (name, name_color) = if seen {
-        (kind.name().to_string(), GOLD)
+    let text_x = x + 13;
+    let text_w = (width - 15).max(1) as usize;
+    let name = if seen {
+        format!("✦ {}", kind.name())
     } else {
-        ("? ? ?".to_string(), DIM)
+        "? ? ?".to_string()
     };
-    canvas.text_on(text_x, y, &clipped(&name, text_w), name_color, bg, true);
-    let status = if seen { "SEEN" } else { "LOCKED" };
-    let status_x = x + width - 2 - status.chars().count() as i32;
     canvas.text_on(
-        status_x,
+        text_x,
         y,
-        status,
-        if seen { MINT } else { DIM },
+        &clipped(&name, text_w),
+        if seen { GOLD } else { DIM },
         bg,
-        false,
+        true,
     );
+    let status = if seen { " SEEN " } else { " LOCKED " };
+    let status_w = status.chars().count() as i32;
+    let status_x = x + width - 2 - status_w;
+    let (status_fg, status_bg) = if seen {
+        (MINT, rgb(0x173B35))
+    } else {
+        (DIM, rgb(0x1C1638))
+    };
+    canvas.fill_rect(status_x, y, status_w, 1, ' ', status_fg, status_bg);
+    canvas.text_on(status_x, y, status, status_fg, status_bg, true);
 
     let role = if seen {
         format!("{} · {}", kind.role(), kind.behavior_label())
@@ -210,13 +309,13 @@ fn draw_bestiary_card(
     let lore = if seen {
         kind.lore()
     } else {
-        "Encounter in the Nightfall Delve to unlock."
+        "Encounter it to unlock this entry."
     };
     canvas.text_on(
-        x + 2,
+        text_x,
         y + 3,
-        &clipped(lore, (width - 4).max(1) as usize),
-        if seen { MUTED } else { DIM },
+        &clipped(lore, text_w),
+        if seen { VIOLET } else { DIM },
         bg,
         false,
     );
@@ -231,16 +330,29 @@ fn draw_enemy_preview(
     mode: PixelMode,
     color: bool,
 ) {
-    let bg = Rgb::hex(0x16112C);
-    let mut pixels = PixelCanvas::for_cells(mode, 8, 3, bg);
+    let bg = Rgb::hex(0x1D1738);
+    let mut pixels = PixelCanvas::for_cells(mode, 10, 4, bg);
+    // Soft portrait glow behind the creature.
+    if unlocked {
+        let w = pixels.width();
+        let h = pixels.height();
+        pixels.ellipse_blend(
+            w / 2,
+            h / 2,
+            (w / 3).max(2),
+            (h / 2).max(2),
+            Rgb::hex(0x3A2D6E),
+            0.55,
+        );
+    }
     {
         let hs = pixels.horizontal_scale();
         let mut sprite = PreviewSprite {
             pixels: &mut pixels,
             hs,
-            ox: 4.0,
-            oy: 3.0,
-            unit: 0.24,
+            ox: 5.0,
+            oy: 4.0,
+            unit: 0.29,
         };
         enemy_art::draw_enemy(&mut sprite, kind, EnemyRank::Normal, 0.0, 0.0, 0.0);
     }
@@ -255,7 +367,7 @@ fn draw_enemy_preview(
 }
 
 fn silhouette(pixels: &mut PixelCanvas, bg: Rgb) {
-    let dark = Rgb::hex(0x2E2456);
+    let dark = Rgb::hex(0x30255C);
     for py in 0..pixels.height() {
         for px in 0..pixels.width() {
             let Some(color) = pixels.get(px, py) else {
@@ -318,31 +430,93 @@ impl SpriteSurface for PreviewSprite<'_> {
     }
 }
 
+fn achievement_emblem(achievement: Achievement) -> (&'static str, C, C) {
+    match achievement {
+        Achievement::FirstSteps => ("✦", GOLD, rgb(0x4A3818)),
+        Achievement::SwarmBreaker => ("⚔", CORAL, rgb(0x4C2430)),
+        Achievement::Exterminator => ("☠", VIOLET, rgb(0x3A2A5E)),
+        Achievement::NightOwl => ("☾", SKY, rgb(0x1F3A5C)),
+        Achievement::HalfMoon => ("★", PINK, rgb(0x4A2448)),
+        Achievement::Dawnbreaker => ("☀", ORANGE, rgb(0x4C3320)),
+        Achievement::GiantSlayer => ("⚔", GOLD, rgb(0x4A3818)),
+        Achievement::TitanFall => ("☠", CORAL, rgb(0x4C2430)),
+        Achievement::LevelHead => ("★", GOLD, rgb(0x4A3818)),
+        Achievement::Ascendant => ("✦", VIOLET, rgb(0x3A2A5E)),
+        Achievement::EpicCollector => ("◆", VIOLET, rgb(0x3A2A5E)),
+        Achievement::LegendSeeker => ("★", GOLD, rgb(0x4A3818)),
+        Achievement::Veteran => ("⚔", SKY, rgb(0x1F3A5C)),
+        Achievement::PackRat => ("◆", MINT, rgb(0x173B35)),
+    }
+}
+
+fn unlock_emblem(unlock: Unlock) -> (&'static str, C, C) {
+    match unlock {
+        Unlock::Trailblazer => ("✦", MINT, rgb(0x173B35)),
+        Unlock::NightScholar => ("★", SKY, rgb(0x1F3A5C)),
+        Unlock::BossHunter => ("⚔", CORAL, rgb(0x4C2430)),
+        Unlock::TreasureSense => ("◆", GOLD, rgb(0x4A3818)),
+        Unlock::SecondWind => ("♥", PINK, rgb(0x4A2448)),
+        Unlock::DelversOath => ("☠", VIOLET, rgb(0x3A2A5E)),
+    }
+}
+
+fn draw_emblem(canvas: &mut Canvas, x: i32, y: i32, glyph: &str, accent: C, bg: C, active: bool) {
+    canvas.fill_rect(
+        x,
+        y,
+        5,
+        3,
+        ' ',
+        INK,
+        if active { bg } else { rgb(0x15112A) },
+    );
+    let color = if active { accent } else { DIM };
+    canvas.text_on(
+        x + 2,
+        y + 1,
+        glyph,
+        color,
+        if active { bg } else { rgb(0x15112A) },
+        true,
+    );
+    canvas.paint(
+        x + 1,
+        y,
+        '·',
+        color,
+        if active { bg } else { rgb(0x15112A) },
+        false,
+    );
+    canvas.paint(
+        x + 3,
+        y + 2,
+        '·',
+        color,
+        if active { bg } else { rgb(0x15112A) },
+        false,
+    );
+}
+
 fn draw_achievements_full(canvas: &mut Canvas, profile: &Profile, w: i32) {
     let col_w = (w - 3) / 2;
+    draw_column_divider(canvas, col_w + 1, 5, 25);
     for (index, achievement) in Achievement::ALL.into_iter().enumerate() {
         let col = index / 7;
         let row = index % 7;
         let x = 1 + col as i32 * (col_w + 1);
-        let y = 4 + row as i32 * 3;
+        let y = 5 + row as i32 * 3;
         let earned = profile.has_achievement(achievement);
         let bg = if earned { CARD } else { CARD_LOCKED };
         canvas.fill_rect(x, y, col_w, 3, ' ', INK, bg);
-        canvas.fill_rect(
-            x,
-            y,
-            1,
-            3,
-            ' ',
-            if earned { GOLD } else { BORDER },
-            if earned { GOLD } else { BORDER },
-        );
-        let mark = if earned { "✦" } else { "·" };
-        canvas.text_on(x + 2, y, mark, if earned { GOLD } else { DIM }, bg, true);
+        let (glyph, accent, emblem_bg) = achievement_emblem(achievement);
+        draw_emblem(canvas, x, y, glyph, accent, emblem_bg, earned);
+        let text_x = x + 7;
+        let text_w = (col_w - 8).max(1) as usize;
+        let title = format!("{} {}", if earned { "✦" } else { "·" }, achievement.title());
         canvas.text_on(
-            x + 4,
+            text_x,
             y,
-            &clipped(achievement.title(), (col_w - 16).max(1) as usize),
+            &clipped(&title, text_w.saturating_sub(8)),
             if earned { INK } else { MUTED },
             bg,
             earned,
@@ -350,17 +524,17 @@ fn draw_achievements_full(canvas: &mut Canvas, profile: &Profile, w: i32) {
         let progress = achievement.progress(profile);
         let count = format!("{progress}/{}", achievement.target());
         let cx = x + col_w - 2 - count.chars().count() as i32;
-        canvas.text_on(cx, y, &count, if earned { MINT } else { DIM }, bg, false);
+        canvas.text_on(cx, y, &count, if earned { accent } else { DIM }, bg, false);
         canvas.text_on(
-            x + 4,
+            text_x,
             y + 1,
-            &clipped(achievement.description(), (col_w - 6).max(1) as usize),
+            &clipped(achievement.description(), text_w),
             MUTED,
             bg,
             false,
         );
-        let bar_x = x + 4;
-        let bar_w = (col_w - 8).clamp(4, 22);
+        let bar_x = text_x;
+        let bar_w = (col_w - 16).clamp(8, 26);
         let ratio = if achievement.target() == 0 {
             0.0
         } else {
@@ -369,47 +543,74 @@ fn draw_achievements_full(canvas: &mut Canvas, profile: &Profile, w: i32) {
         let filled = ((ratio * f64::from(bar_w)).round() as i32).clamp(0, bar_w);
         for offset in 0..bar_w {
             let (ch, color) = if offset < filled {
-                ('█', if earned { GOLD } else { PINK })
+                ('█', if earned { accent } else { PINK })
             } else {
-                ('░', rgb(0x4A3C86))
+                ('░', rgb(0x453876))
             };
             canvas.paint(bar_x + offset, y + 2, ch, color, bg, false);
         }
+        let pct = format!(" {:>3.0}%", ratio * 100.0);
+        canvas.text_on(bar_x + bar_w, y + 2, &pct, DIM, bg, false);
     }
+    // Ornamental hall footer.
+    let panel_y = 26;
+    draw_panel(canvas, 1, panel_y, w - 2, 3, SURFACE, BORDER);
+    let earned = profile.earned_achievements();
+    canvas.center_on(
+        1,
+        w - 2,
+        panel_y + 1,
+        if earned == ACHIEVEMENT_COUNT {
+            "✦  THE CODEX IS COMPLETE — EVERY FEAT CLAIMED  ✦"
+        } else {
+            "✦  FEATS EARNED  ·  Every run writes another verse of the Codex  ✦"
+        },
+        muted_gold(earned, ACHIEVEMENT_COUNT),
+        SURFACE,
+        true,
+    );
+}
+
+fn muted_gold(earned: usize, total: usize) -> C {
+    if earned >= total { GOLD } else { MUTED }
 }
 
 fn draw_unlocks_full(canvas: &mut Canvas, profile: &Profile, w: i32) {
-    let card_w = w - 4;
     for (index, unlock) in Unlock::ALL.into_iter().enumerate() {
-        let y = 4 + index as i32 * 4;
+        let y = 5 + index as i32 * 4;
         let unlocked = profile.has_unlock(unlock);
         let bg = if unlocked { CARD } else { CARD_LOCKED };
         let accent = if unlocked { MINT } else { BORDER };
-        canvas.fill_rect(2, y, card_w, 3, ' ', INK, bg);
-        canvas.fill_rect(2, y, 1, 3, ' ', accent, accent);
+        let x = 1;
+        let width = w - 2;
+        canvas.fill_rect(x, y, width, 4, ' ', INK, bg);
+        canvas.fill_rect(x, y, 1, 4, ' ', accent, accent);
+        let (glyph, emblem_accent, emblem_bg) = unlock_emblem(unlock);
+        draw_emblem(canvas, x + 2, y, glyph, emblem_accent, emblem_bg, unlocked);
+        let text_x = x + 9;
+        let text_w = (width - 11).max(1) as usize;
         canvas.text_on(
-            4,
+            text_x,
             y,
-            if unlocked { "✦" } else { "·" },
-            if unlocked { MINT } else { DIM },
-            bg,
-            true,
-        );
-        canvas.text_on(
-            6,
-            y,
-            unlock.title(),
+            &format!("{} {}", if unlocked { "✦" } else { "·" }, unlock.title()),
             if unlocked { INK } else { MUTED },
             bg,
             true,
         );
-        let status = if unlocked { "UNLOCKED" } else { "LOCKED" };
-        let sx = 2 + card_w - 2 - status.chars().count() as i32;
-        canvas.text_on(sx, y, status, if unlocked { MINT } else { DIM }, bg, false);
+        let status = if unlocked { " UNLOCKED " } else { " LOCKED " };
+        let sw = status.chars().count() as i32;
+        let sx = x + width - 2 - sw;
+        let (sfg, sbg) = if unlocked {
+            (MINT, rgb(0x173B35))
+        } else {
+            (DIM, rgb(0x1C1638))
+        };
+        canvas.fill_rect(sx, y, sw, 1, ' ', sfg, sbg);
+        canvas.text_on(sx, y, status, sfg, sbg, true);
         canvas.text_on(
-            6,
+            text_x,
             y + 1,
-            unlock.effect(),
+            &clipped(unlock.effect(), text_w),
             if unlocked { GOLD } else { MUTED },
             bg,
             unlocked,
@@ -420,10 +621,18 @@ fn draw_unlocks_full(canvas: &mut Canvas, profile: &Profile, w: i32) {
             format!("Requirement — {}", unlock.requirement())
         };
         canvas.text_on(
-            6,
+            text_x,
             y + 2,
-            &clipped(&requirement, (card_w - 8).max(1) as usize),
+            &clipped(&requirement, text_w),
             DIM,
+            bg,
+            false,
+        );
+        canvas.text_on(
+            text_x,
+            y + 3,
+            &clipped(unlock.flavor(), text_w),
+            VIOLET,
             bg,
             false,
         );
@@ -431,28 +640,36 @@ fn draw_unlocks_full(canvas: &mut Canvas, profile: &Profile, w: i32) {
 }
 
 fn draw_compact(canvas: &mut Canvas, app: &App, profile: &Profile, w: i32, h: i32) {
-    let back = "1-3 tabs · Esc back";
-    let bx = (w - 1 - back.chars().count() as i32).max(1);
-    if bx > 16 {
-        canvas.text_on(bx, 0, back, MUTED, HEADER_BG, false);
+    // Compact gradient header.
+    let left = Rgb::hex(0x1A1238);
+    let right = Rgb::hex(0x2C1C52);
+    for x in 0..w {
+        let t = if w > 1 {
+            x as f64 / f64::from(w - 1)
+        } else {
+            0.0
+        };
+        canvas.paint(x, 0, ' ', INK, left.lerp(right, t).color(), false);
     }
-    let summary = format!(
-        "SEEN {}/10 · FEATS {}/{} · UNLOCK {}",
-        profile.encountered_count(),
-        profile.earned_achievements(),
-        ACHIEVEMENT_COUNT,
-        profile.unlocked_count(),
-    );
-    canvas.text_on(
-        2,
+    draw_gradient_keep_bg(
+        canvas,
         1,
-        &clipped(&summary, (w - 4).max(1) as usize),
-        MUTED,
-        BG,
-        true,
+        0,
+        "✦ TERMPIRE · CODEX",
+        &[
+            Rgb::hex(0xFFE08A),
+            Rgb::hex(0xFF9E7A),
+            Rgb::hex(0xFF8FBF),
+            Rgb::hex(0xC4B5FF),
+        ],
     );
-    draw_tabs(canvas, app, 2, true);
-    let top = 3;
+    let back = "C/Esc back";
+    let bx = (w - 1 - back.chars().count() as i32).max(1);
+    if bx > 18 {
+        canvas.text_on(bx, 0, back, MUTED, rgb(0x2C1C52), false);
+    }
+    draw_tabs(canvas, app, 1, w, profile, true);
+    let top = 2;
     let rows = (h - 1 - top).max(1) as usize;
     let inner = (w - 4).max(1) as usize;
     match app.codex_tab {
@@ -534,11 +751,60 @@ fn draw_compact(canvas: &mut Canvas, app: &App, profile: &Profile, w: i32, h: i3
                     2,
                     y,
                     &clipped(&text, inner),
-                    if unlocked { INK } else { MUTED },
+                    if unlocked { GOLD } else { MUTED },
                     BG,
                     unlocked,
                 );
             }
         }
+    }
+    let summary = format!(
+        "SEEN {}/10  ·  FEATS {}/{}  ·  UNLOCKS {}/{}",
+        profile.encountered_count(),
+        profile.earned_achievements(),
+        ACHIEVEMENT_COUNT,
+        profile.unlocked_count(),
+        UNLOCK_COUNT
+    );
+    canvas.fill_rect(0, h - 1, w, 1, ' ', DIM, rgb(0x140F28));
+    canvas.center_on(
+        0,
+        w,
+        h - 1,
+        &clipped(&summary, (w - 2).max(1) as usize),
+        MUTED,
+        rgb(0x140F28),
+        false,
+    );
+}
+
+fn draw_gradient_keep_bg(canvas: &mut Canvas, x: i32, y: i32, text: &str, stops: &[Rgb]) {
+    let count = text.chars().count().max(1);
+    for (index, ch) in text.chars().enumerate() {
+        let t = if count <= 1 {
+            0.0
+        } else {
+            index as f64 / (count as u32 - 1) as f64
+        };
+        let color = gradient_at(stops, t).color();
+        let bg = canvas.get(x + index as i32, y).map_or(BG, |cell| cell.bg);
+        canvas.paint(x + index as i32, y, ch, color, bg, true);
+    }
+}
+
+fn gradient_at(stops: &[Rgb], t: f64) -> Rgb {
+    if stops.len() == 1 {
+        return stops[0];
+    }
+    let scaled = t.clamp(0.0, 1.0) * (stops.len() as f64 - 1.0);
+    let index = (scaled.floor() as usize).min(stops.len() - 2);
+    stops[index].lerp(stops[index + 1], scaled - index as f64)
+}
+
+fn paint_text_keep_bg(canvas: &mut Canvas, x: i32, y: i32, text: &str, fg: C, bold: bool) {
+    for (index, ch) in text.chars().enumerate() {
+        let px = x + index as i32;
+        let bg = canvas.get(px, y).map_or(BG, |cell| cell.bg);
+        canvas.paint(px, y, ch, fg, bg, bold);
     }
 }

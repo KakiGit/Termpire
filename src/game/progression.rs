@@ -186,6 +186,17 @@ impl Unlock {
         }
     }
 
+    pub fn flavor(self) -> &'static str {
+        match self {
+            Self::Trailblazer => "The night roads feel shorter now.",
+            Self::NightScholar => "Every gem teaches a little more.",
+            Self::BossHunter => "Wardens learn to fear your name.",
+            Self::TreasureSense => "Fortune favours the bold.",
+            Self::SecondWind => "Death blinks first.",
+            Self::DelversOath => "Your blades remember the long night.",
+        }
+    }
+
     pub fn met(self, profile: &Profile) -> bool {
         match self {
             Self::Trailblazer => profile.runs >= 1,
