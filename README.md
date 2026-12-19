@@ -11,6 +11,10 @@
 </p>
 
 <p align="center">
+  <img src="assets/termpire-camp.gif" alt="Termpire startup screen: a pixel-art hunter camps under a moonlit sky with a campfire, wisp, hovering gear, and slimes while the Nightfall Camp menu invites you into the Delve." width="1000">
+</p>
+
+<p align="center">
   <img src="assets/termpire-delve.gif" alt="Termpire gameplay: a geared hunter kites a late-game swarm across shifting biomes, clears the Delve, and reveals an Epic bow and Legendary chime through rarity beams, shockwaves, and confetti." width="1000">
 </p>
 
