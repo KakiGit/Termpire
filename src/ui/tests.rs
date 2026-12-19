@@ -35,7 +35,6 @@ fn camp_help_depot_and_battle_render() {
     let store = temp_store();
     let mut app = crate::app::App::new(store.clone(), 100, 42);
     let camp = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
-    assert!(camp.contains("TERMPIRE"));
     assert!(camp.contains("YOUR HUNTER"));
     assert!(camp.contains("THE DELVE"));
 
@@ -52,6 +51,27 @@ fn camp_help_depot_and_battle_render() {
     app.handle_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE), 105);
     let battle = text(&render_with_mode(&app, 100, 30, PixelMode::Quadrant));
     assert!(battle.contains("DELVE"));
+    let _ = fs::remove_dir_all(store.path().parent().unwrap());
+}
+
+#[test]
+fn camp_scales_from_compact_to_large() {
+    let store = temp_store();
+    let app = crate::app::App::new(store.clone(), 100, 42);
+    for (w, h) in [(50, 13), (70, 19), (76, 20), (80, 24), (100, 21), (120, 40)] {
+        let camp = text(&render_with_mode(&app, w, h, PixelMode::Quadrant));
+        assert!(camp.contains("ENTER THE DELVE"), "missing CTA at {w}x{h}");
+    }
+    let compact = text(&render_with_mode(&app, 50, 13, PixelMode::Quadrant));
+    assert!(compact.contains("TERMPIRE"));
+    let compact = text(&render_with_mode(&app, 50, 13, PixelMode::Quadrant));
+    assert!(compact.contains("THE DELVE"));
+    assert!(
+        compact.contains("STURDY")
+            || compact.contains("BRAVE")
+            || compact.contains("SWIFT")
+            || compact.contains("CLEVER")
+    );
     let _ = fs::remove_dir_all(store.path().parent().unwrap());
 }
 

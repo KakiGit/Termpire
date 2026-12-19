@@ -1,4 +1,6 @@
 mod battle;
+mod camp;
+mod camp_art;
 mod depot;
 mod item_art;
 mod pixel;
@@ -26,13 +28,9 @@ const BAR_BG_ALT: C = rgb(0x30244A);
 const BAR_INK: C = rgb(0xFFF4E6);
 const BAR_MUTED: C = rgb(0xB9AED6);
 const BAR_GOLD: C = rgb(0xFFD86B);
-const BAR_PINK: C = rgb(0xFF9EC4);
 const PAPER: C = rgb(0xFFF8EB);
 const INK: C = rgb(0x4A3B5C);
 const EDGE: C = rgb(0xFF8FB3);
-const PANEL_BG: C = rgb(0x2E2248);
-const PANEL_EDGE: C = rgb(0x6D5A9C);
-const DARK_BG: C = rgb(0x201832);
 
 const CAMP_ROWS: &[(&str, bool)] = &[
     ("CONTROLS", true),
@@ -92,14 +90,14 @@ pub fn render_into(app: &App, canvas: &mut Canvas, graphics: &mut EngineGraphics
     }
     let color = colors_enabled();
     match app.mode() {
-        Mode::Camp => draw_camp(canvas, app, color),
+        Mode::Camp => camp::draw_camp(canvas, app, graphics.mode()),
         Mode::Help => draw_help(canvas),
         Mode::ConfirmQuit => {
-            draw_camp(canvas, app, color);
+            camp::draw_camp(canvas, app, graphics.mode());
             draw_confirm_quit(canvas, app);
         }
         Mode::ConfirmNew => {
-            draw_camp(canvas, app, color);
+            camp::draw_camp(canvas, app, graphics.mode());
             draw_confirm_new(canvas);
         }
         Mode::Depot => depot::draw_depot(canvas, app, graphics.mode()),
@@ -112,212 +110,11 @@ fn colors_enabled() -> bool {
     engine_colors_enabled()
 }
 
-fn compact_layout(canvas: &Canvas) -> bool {
-    canvas.width() < 68 || canvas.height() < 17
-}
-
 fn draw_too_small(canvas: &mut Canvas) {
     let (w, h) = (canvas.width(), canvas.height());
     let y = (h / 2).saturating_sub(2);
     canvas.center(0, w, y, "Terminal too small", C::Yellow, true);
     canvas.center(0, w, y + 1, "Need at least 50 x 13 cells.", C::Reset, false);
-}
-
-fn draw_camp(canvas: &mut Canvas, app: &App, _color: bool) {
-    let w = canvas.width();
-    let h = canvas.height();
-    let compact = compact_layout(canvas);
-    canvas.fill_rect(0, 0, w, h, ' ', BAR_INK, BAR_BG);
-    canvas.fill_rect(0, 0, w, 1, ' ', BAR_INK, BAR_BG);
-    canvas.text_on(1, 0, "✦ TERMPIRE", BAR_GOLD, BAR_BG, true);
-    if w >= 62 {
-        canvas.text_on(
-            2 + "✦ TERMPIRE".chars().count() as i32,
-            0,
-            "· NIGHTFALL SURVIVAL",
-            BAR_MUTED,
-            BAR_BG,
-            false,
-        );
-    }
-    let right = format!("{} runs · {} wins", app.game.runs(), app.game.victories());
-    let right_x = (w - 1 - right.chars().count() as i32).max(1);
-    if right_x > 14 {
-        canvas.text_on(right_x, 0, &right, BAR_PINK, BAR_BG, true);
-    }
-
-    let body_y = 1;
-    let body_h = (h - 2).max(1);
-    if compact {
-        draw_camp_compact(canvas, app, body_y, body_h);
-    } else {
-        draw_camp_full(canvas, app, body_y, body_h);
-    }
-
-    let footer = if compact {
-        "[Enter] Delve [D] Depot [N] New [H] Help [Q] Quit"
-    } else {
-        "[Enter] Delve  [D] Depot  [N] New hero  [H] Help  [S] Save  [Q] Quit"
-    };
-    let footer = if w < 56 && compact {
-        "[Enter]Delve [D]Depot [H]Help [Q]Quit"
-    } else {
-        footer
-    };
-    canvas.fill_rect(0, h - 1, w, 1, ' ', BAR_GOLD, BAR_BG_ALT);
-    canvas.center_on(0, w, h - 1, footer, BAR_GOLD, BAR_BG_ALT, true);
-}
-
-fn draw_camp_full(canvas: &mut Canvas, app: &App, top: i32, body_h: i32) {
-    let w = canvas.width();
-    let left_w = (w * 42 / 100).clamp(28, 44);
-    let right_x = left_w + 1;
-    let right_w = w - right_x;
-    draw_panel(canvas, 0, top, left_w, body_h, PANEL_BG, PANEL_EDGE);
-    draw_panel(canvas, right_x, top, right_w, body_h, DARK_BG, PANEL_EDGE);
-
-    let hunter = app.game().character();
-    canvas.text_on(2, top + 1, "YOUR HUNTER", BAR_GOLD, PANEL_BG, true);
-    canvas.text_on(
-        2,
-        top + 2,
-        hunter.trait_kind.label(),
-        BAR_PINK,
-        PANEL_BG,
-        true,
-    );
-    canvas.text_on(
-        2 + hunter.trait_kind.label().chars().count() as i32 + 1,
-        top + 2,
-        hunter.trait_kind.description(),
-        BAR_MUTED,
-        PANEL_BG,
-        false,
-    );
-    let stats = app.game().battle_stats();
-    let stat_rows = [
-        ("ATK", stats.attack),
-        ("DEF", stats.defense),
-        ("HP", stats.health),
-        ("SPD", stats.speed),
-        ("CRIT", stats.crit),
-        ("HASTE", stats.haste),
-    ];
-    let mut y = top + 4;
-    for (label, value) in stat_rows {
-        if y >= top + body_h - 1 {
-            break;
-        }
-        canvas.text_on(2, y, label, BAR_MUTED, PANEL_BG, false);
-        canvas.text_on(8, y, &value.to_string(), BAR_INK, PANEL_BG, true);
-        y += 1;
-    }
-    if y + 2 < top + body_h {
-        let worn = app
-            .game()
-            .depot()
-            .worn
-            .iter()
-            .filter(|slot| slot.is_some())
-            .count();
-        let count = app.game().depot().item_count();
-        canvas.text_on(
-            2,
-            y + 1,
-            &format!("Depot: {count}/12 items · {worn}/3 worn"),
-            BAR_MUTED,
-            PANEL_BG,
-            false,
-        );
-    }
-
-    canvas.text_on(right_x + 2, top + 1, "THE DELVE", BAR_GOLD, DARK_BG, true);
-    let lines = [
-        ("Survive the night.", BAR_INK),
-        ("Waves escalate for 45 seconds.", BAR_MUTED),
-        ("", BAR_MUTED),
-        ("Your Depot weapons fire on their own.", BAR_INK),
-        ("Kite the swarm: WASD, arrows, or click.", BAR_MUTED),
-        ("", BAR_MUTED),
-        ("Victory drops two items. Defeat with 5+", BAR_MUTED),
-        ("kills still drops one. Arrange gear in the", BAR_MUTED),
-        ("Depot to share adjacency auras.", BAR_MUTED),
-    ];
-    let mut ty = top + 3;
-    for (line, color) in lines {
-        if ty >= top + body_h - 1 {
-            break;
-        }
-        canvas.text_on(right_x + 2, ty, line, color, DARK_BG, false);
-        ty += 1;
-    }
-    if ty + 2 < top + body_h {
-        let message = app
-            .recent_message()
-            .or_else(|| app.messages().back().map(String::as_str));
-        if let Some(message) = message {
-            let clipped = clipped(message, (right_w - 4).max(1) as usize);
-            canvas.text_on(
-                right_x + 2,
-                top + body_h - 2,
-                &clipped,
-                BAR_GOLD,
-                DARK_BG,
-                true,
-            );
-        }
-    }
-}
-
-fn draw_camp_compact(canvas: &mut Canvas, app: &App, top: i32, body_h: i32) {
-    let w = canvas.width();
-    draw_panel(canvas, 0, top, w, body_h, PANEL_BG, PANEL_EDGE);
-    let hunter = app.game().character();
-    let stats = app.game().battle_stats();
-    let worn = app
-        .game()
-        .depot()
-        .worn
-        .iter()
-        .filter(|slot| slot.is_some())
-        .count();
-    let lines = [
-        format!(
-            "{} · {}  ATK {} DEF {} HP {}",
-            hunter.trait_kind.label(),
-            hunter.trait_kind.description(),
-            stats.attack,
-            stats.defense,
-            stats.health
-        ),
-        format!(
-            "SPD {} CRIT {} HASTE {}  Depot {}/12 · {}/3 worn",
-            stats.speed,
-            stats.crit,
-            stats.haste,
-            app.game().depot().item_count(),
-            worn
-        ),
-        "Survive 45s in the Delve. Weapons auto-fire;".to_string(),
-        "move with WASD/arrows or click-drag.".to_string(),
-    ];
-    let mut y = top + 1;
-    for line in lines {
-        if y >= top + body_h - 1 {
-            break;
-        }
-        let text = clipped(&line, (w - 4).max(1) as usize);
-        canvas.text_on(2, y, &text, BAR_INK, PANEL_BG, false);
-        y += 1;
-    }
-    if let Some(message) = app
-        .recent_message()
-        .or_else(|| app.messages().back().map(String::as_str))
-        && y < top + body_h - 1
-    {
-        let text = clipped(message, (w - 4).max(1) as usize);
-        canvas.text_on(2, top + body_h - 2, &text, BAR_GOLD, PANEL_BG, true);
-    }
 }
 
 fn draw_help(canvas: &mut Canvas) {
