@@ -36,7 +36,7 @@ pub(crate) fn draw_battle(
     graphics: &mut EngineGraphics,
 ) {
     let Some(battle) = app.battle() else {
-        super::draw_camp(canvas, app, color);
+        super::camp::draw_camp(canvas, app, graphics.mode());
         return;
     };
     let w = canvas.width();
@@ -109,6 +109,36 @@ pub(crate) fn draw_battle(
             false,
         );
     }
+}
+
+/// Render the live battle scene at an explicit pixel size without the HUD or
+/// result overlay. Used by the deterministic recorder so captures show the
+/// same native-resolution scene that Kitty presentation shows in Ghostty.
+#[cfg(feature = "demo-recorder")]
+pub(crate) fn render_scene_pixels(
+    app: &App,
+    cells_w: i32,
+    cells_h: i32,
+    out_w: i32,
+    out_h: i32,
+) -> Option<Vec<u8>> {
+    let battle = app.battle()?;
+    let mut pixels = BattlePixels::new(cells_w, cells_h, out_w, out_h, Rgb::hex(0x241B38));
+    let camera = BattleCamera::new(
+        battle,
+        pixels.world_w,
+        pixels.world_h,
+        pixels.scale_x,
+        pixels.scale_y,
+    );
+    // Sample the terrain at full output resolution so captures have the
+    // smooth native background shown by Kitty presentation, not chunky
+    // cell-grid terrain blocks.
+    let grid_w = out_w.max(1) as usize;
+    let grid_h = out_h.max(1) as usize;
+    draw_terrain_blocks(&mut pixels, &battle.map, &camera, grid_w, grid_h);
+    draw_battle_layers(&mut pixels, battle, &camera);
+    Some(pixels.to_rgb())
 }
 
 fn draw_battle_layered(

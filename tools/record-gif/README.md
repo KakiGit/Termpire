@@ -31,5 +31,5 @@ python3 tools/record-gif/build_battle_gif.py --out /tmp/delve.gif --max-colors 1
 
 ## How it works
 
-1. **`src/recorder.rs`** (compiled only with `--features demo-recorder`) drives the real app at 25 fps: a geared hero kites a late-game Delve swarm, wins, and lingers on the animated loot-reveal ceremony. It writes `frames.bin` (13 bytes per cell, 100 × 21 cells), `manifest.json`, and saves in `target/battle-frames/`.
-2. **`build_battle_gif.py`** loads the capture through `termrec`, adds the Termpire/Delve/Loot-reveal chapter ribbons and a victory flash, then encodes with `ffmpeg` (`palettegen` + `paletteuse`, `dither=none`, `diff_mode=rectangle`).
+1. **`src/recorder.rs`** (compiled only with `--features demo-recorder`) drives the real app at 25 fps: a geared hero kites a late-game Delve swarm, wins, and lingers on the animated loot-reveal ceremony. It writes `frames.bin` (13 bytes per cell, 100 × 21 cells), `scene.bin` (native-resolution live battle pixels so camera motion stays as smooth as Kitty/Ghostty presentation), and `manifest.json`, which declares `scene.bin` as a termrec `image_layers` entry.
+2. **`build_battle_gif.py`** loads the capture through `termrec` (which validates and composites the native scene layer automatically), adds the Termpire/Delve/Loot-reveal chapter ribbons and a victory flash, then encodes with `ffmpeg` (`palettegen` + `paletteuse`, `dither=none`, `diff_mode=rectangle`).

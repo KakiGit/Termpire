@@ -83,6 +83,18 @@ pub fn render_with_mode(app: &App, width: u16, height: u16, mode: PixelMode) -> 
     canvas
 }
 
+/// Native-resolution live battle scene for deterministic GIF capture.
+#[cfg(feature = "demo-recorder")]
+pub(crate) fn battle_scene_rgb(
+    app: &App,
+    cells_w: i32,
+    cells_h: i32,
+    out_w: i32,
+    out_h: i32,
+) -> Option<Vec<u8>> {
+    battle::render_scene_pixels(app, cells_w, cells_h, out_w, out_h)
+}
+
 pub fn render_into(app: &App, canvas: &mut Canvas, graphics: &mut EngineGraphics) {
     if canvas.width() < MIN_WIDTH || canvas.height() < MIN_HEIGHT {
         draw_too_small(canvas);

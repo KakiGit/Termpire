@@ -1,9 +1,10 @@
 //! Deterministic battle capture for the Termpire README GIF.
 //!
 //! Compiled only with the `demo-recorder` feature. Drives the real [`App`] at
-//! 25 fps, renders the real UI at 100×21 cells, and writes the cell stream plus
-//! a beat manifest for `tools/record-gif/build_battle_gif.py`. The normal game
-//! binary never includes any of this.
+//! 25 fps, renders the real UI at 100×21 cells, and writes the cell stream, a
+//! native-resolution live scene stream (`scene.bin`), and a beat manifest for
+//! `tools/record-gif/build_battle_gif.py`. The normal game binary never
+//! includes any of this.
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write as _};
@@ -25,6 +26,10 @@ pub const COLS: u16 = 100;
 pub const ROWS: u16 = 21;
 pub const CELL_W: u32 = 10;
 pub const CELL_H: u32 = 20;
+pub const SCENE_TOP: u32 = 1;
+pub const SCENE_ROWS: u32 = ROWS as u32 - 2;
+pub const SCENE_W: u32 = COLS as u32 * CELL_W;
+pub const SCENE_H: u32 = SCENE_ROWS * CELL_H;
 
 const START_NOW: u64 = 1_750_000_000;
 
@@ -37,6 +42,8 @@ struct Recorder {
     app: App,
     frame: usize,
     out: BufWriter<File>,
+    scene_out: BufWriter<File>,
+    scene_frames: usize,
     marks: Vec<Mark>,
 }
 
@@ -53,10 +60,13 @@ impl Recorder {
         }
         let app = App::new(Store::new(save), START_NOW, 1);
         let out = BufWriter::new(File::create(output_dir.join("frames.bin"))?);
+        let scene_out = BufWriter::new(File::create(output_dir.join("scene.bin"))?);
         Ok(Self {
             app,
             frame: 0,
             out,
+            scene_out,
+            scene_frames: 0,
             marks: Vec::new(),
         })
     }
@@ -132,6 +142,24 @@ impl Recorder {
             self.out.write_all(&rgb(cell.bg).to_le_bytes())?;
             self.out.write_all(&[u8::from(cell.bold)])?;
         }
+        let live = self.app.mode == Mode::Battle
+            && self
+                .app
+                .battle
+                .as_ref()
+                .is_some_and(|battle| !battle.finished());
+        if live
+            && let Some(pixels) = ui::battle_scene_rgb(
+                &self.app,
+                i32::from(COLS),
+                i32::from(SCENE_ROWS as u16),
+                SCENE_W as i32,
+                SCENE_H as i32,
+            )
+        {
+            self.scene_out.write_all(&pixels)?;
+            self.scene_frames += 1;
+        }
         Ok(())
     }
 
@@ -146,6 +174,14 @@ impl Recorder {
         text.push_str(&format!("  \"frames\": {},\n", self.frame));
         text.push_str(&format!("  \"width\": {},\n", u32::from(COLS) * CELL_W));
         text.push_str(&format!("  \"height\": {},\n", u32::from(ROWS) * CELL_H));
+        text.push_str("  \"image_layers\": [\n");
+        if self.scene_frames > 0 {
+            text.push_str(&format!(
+                "    {{\"file\": \"scene.bin\", \"width\": {SCENE_W}, \"height\": {SCENE_H}, \"channels\": 3, \"frames\": {}, \"start\": 0, \"col\": 0, \"row\": {SCENE_TOP}, \"cols\": {COLS}, \"rows\": {SCENE_ROWS}}}\n",
+                self.scene_frames
+            ));
+        }
+        text.push_str("  ],\n");
         text.push_str("  \"marks\": [\n");
         for (index, mark) in self.marks.iter().enumerate() {
             let comma = if index + 1 == self.marks.len() {
@@ -426,6 +462,7 @@ pub fn capture_battle(output_dir: &Path) -> io::Result<()> {
     r.run_seconds(6.6)?;
     r.mark("end");
     r.out.flush()?;
+    r.scene_out.flush()?;
     r.write_manifest(output_dir)?;
     println!(
         "captured battle: {} frames ({:.2}s), loot: {}",

@@ -5,8 +5,9 @@ Pipeline:
   1. `cargo run --release --features demo-recorder --bin record-demo -- target/battle-frames`
   2. `python tools/record-gif/build_battle_gif.py`
 
-Rendering, chapter pills, and ffmpeg encoding come from the shared `termrec`
-package; this script owns the Termpire battle/loot storyboard.
+Rendering, native scene-layer compositing, chapter pills, and ffmpeg encoding
+come from the shared `termrec` package; this script owns only the Termpire
+battle/loot storyboard.
 """
 
 from __future__ import annotations
