@@ -125,7 +125,7 @@ impl Recorder {
     }
 
     fn write_frame(&mut self) -> io::Result<()> {
-        let canvas = ui::render_with_mode(&self.app, COLS, ROWS, termforge::PixelMode::HalfBlock);
+        let canvas = ui::render_with_mode(&self.app, COLS, ROWS, termforge::PixelMode::Quadrant);
         for cell in canvas.cells() {
             self.out.write_all(&(cell.ch as u32).to_le_bytes())?;
             self.out.write_all(&rgb(cell.fg).to_le_bytes())?;
