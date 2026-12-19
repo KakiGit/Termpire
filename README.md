@@ -18,7 +18,7 @@
   <img src="assets/termpire-delve.gif" alt="Termpire gameplay: a geared hunter kites a late-game swarm across shifting biomes, clears the Delve, and reveals an Epic bow and Legendary chime through rarity beams, shockwaves, and confetti." width="1000">
 </p>
 
-> **Survive** 45-second Delve runs against escalating swarms. **Equip** generated weapons and decor in a 4×3 Depot where neighbours share aura bonuses. **Reveal** Epic and Legendary drops with light beams, rays, sparkles, and confetti — all rendered in your terminal by [Termforge](https://github.com/KakiGit/termforge).
+> **Survive** 30-minute, 10-wave Nightfall Delves against escalating swarms and Wardens. **Level up** to choose Nightfall boons, **equip** generated weapons and decor in a 4×3 Depot where neighbours share aura bonuses, and chase **achievements and permanent unlocks**. **Reveal** Epic and Legendary drops with light beams, rays, sparkles, and confetti — all rendered in your terminal by [Termforge](https://github.com/KakiGit/termforge).
 
 <p align="center">
   <a href="#quick-start"><strong>▶ Play now</strong></a>
@@ -36,11 +36,13 @@
 
 | | |
 | --- | --- |
-| ⚔️ **Survivor-style Delve** | Move with WASD, arrows, or click/drag while your Depot weapons auto-fire. Read the swarm and kite Slimes, Bats, Beetles, Wisps, and the Golem elite. |
+| ⚔️ **30-minute Survivor-style Delve** | Ten 3-minute waves escalate through six distinct enemy archetypes — Slimes, weaving Bats, armoured Beetles, orbiting Wisps, Skeletons, and heavy Golems — with elite spawns and Wardens at 09:00, 18:00, and 27:00. |
+| 🌟 **Level-up boons** | Enemies drop XP gems; level up to pick one of three Nightfall Boons (damage, attack speed, vitality, crit, defense, regen, greed, multishot, and more) so every run builds momentum. |
 | 🌍 **Endless biome world** | A smooth subpixel camera follows you across an infinite map blending eight biomes — Meadow, Forest, Beach, Desert, Snowfield, Autumn, Swamp, and Crystal. |
 | 🎒 **Backpack Battles-style Depot** | A 4×3 cubby grid of procedural weapons and decor. Adjacent items share aura bonuses; worn gear appears on your hero and orbits you in battle. |
-| 🎁 **Dramatic loot reveals** | Clear a run for two generated items; a heroic defeat with 5+ kills still drops one. Epic and Legendary drops arrive with rarity beams, bouncing icons, shockwave rings, ray bursts, sparkles, and confetti. |
-| 🎲 **A fresh hunter every roll** | Each hero gets a generated look, a trait (Brave, Sturdy, Swift, or Clever), base stats, and starter gear. Roll a new hero whenever you want a different build. |
+| 🎁 **Dramatic loot reveals** | Clear Nightfall for three generated items; falling after 90 seconds or in wave 2+ drops up to two. Epic and Legendary drops arrive with rarity beams, bouncing icons, shockwave rings, ray bursts, sparkles, and confetti. |
+| 🏆 **Codex, achievements & unlocks** | Track 14 achievements and 6 permanent unlocks that empower every hunter — Trailblazer, Night Scholar, Boss Hunter, Treasure Sense, Second Wind, and Delver's Oath. Codex progress survives new heroes. |
+| 🎲 **A fresh hunter every roll** | Each hero gets a generated look, a trait (Brave, Sturdy, Swift, or Clever), base stats, and starter gear, plus richer camp and Delve pixel sprites. Roll a new hero whenever you want a different build. |
 | 🖱️ **Keyboard + mouse** | Click or drag anywhere on the map to walk there — keyboard input overrides immediately. |
 | 🧊 **Engine-grade rendering** | One GPU/CPU renderer and one resolution setting for the whole game, powered by the standalone Termforge shell game engine. |
 | 🪶 **Tiny and fast** | Rust 2024 with original procedural pixel art, `crossterm`, and Termforge — just two direct dependencies. |
@@ -87,12 +89,14 @@ termpire [--save <PATH>]
 | --- | --- |
 | `Enter` / `B` | **Camp:** start a Delve run |
 | `D` / `I` | **Camp:** open the Depot |
-| `N` | **Camp:** roll a new hero (asks for confirmation) |
+| `C` | **Camp / Help:** open the Codex (achievements & unlocks) |
+| `N` | **Camp:** roll a new hero (keeps Codex progress) |
 | `H` / `?` | Help |
 | `S` | Save now |
 | `Q` | Quit confirmation (`Y` saves and quits, `N` goes back) |
 | `Esc` | Abort help/Depot, flee a running Delve, or leave results |
 | `W` `A` `S` `D` / arrows | Delve: move · Depot: move cursor |
+| `1` `2` `3` / arrows / `Enter` | Delve: choose and confirm a level-up boon |
 | **Mouse click / drag** | Delve: walk to the clicked world position |
 | `Enter` / `Space` | Depot: pick up / place / swap · Results: return to camp |
 | `E` | Depot: wear / remove selected gear |
@@ -110,9 +114,11 @@ Held movement supports continuous steering. In the Delve, keyboard input always 
 Press `Enter` or `B` in camp to enter the **Delve**, a top-down survivor-style run:
 
 - Move with `WASD` / arrows, or **click / drag** anywhere on the map to walk there. Weapons placed in the Depot auto-attack nearby enemies.
-- Waves escalate over 45 seconds: Slimes, Bats, Beetles, Wisps, and an elite Golem around 32 seconds.
-- Defeated enemies drop healing hearts and count toward your kill total; crits and melee swings spawn pixel particles.
-- Survive for **Victory** and two generated loot items; a defeat with 5+ kills and at least 8 seconds survived still drops one.
+- **Ten 3-minute waves** build across 30 minutes: Duskfall, Moonrise, Silver Mist, Howling Dark, Blood Moon, Witchlight, Starfall, The Long Night, Wraithtide, and Nightfall. Enemy HP, speed, damage, spawn pace, and roster escalate each wave.
+- **Enemy profiles** give each archetype a role: Slimes swarm, Bats weave quickly, Beetles are armoured, Wisps orbit and strafe, Skeletons are sturdy all-rounders, and Golems are heavy bruisers. Gold elites appear each wave, and Wardens spawn at 09:00, 18:00, and 27:00. XP gems left on the field are vacuumed up at each wave transition.
+- **Level up** by collecting XP gems. Each level pauses the Delve for a three-card Nightfall Boon choice; boons stack for the rest of the run.
+- Defeated enemies drop XP gems and healing hearts; crits, melee swings, elite kills, and boss kills spawn pixel particles and banners.
+- Survive all 30 minutes for **Victory** and three generated loot items; defeat after 90 seconds or in wave 2+ drops up to two, and a short heroic defeat with 5+ kills still drops one. Each run updates your Codex profile and can unlock achievements and permanent perks.
 - The arena is endless, with a smooth subpixel camera centred on your hero over continuously sampled blended biomes. Terrain, decor, sprites, projectiles, and particles share the same fractional world transform so diagonal movement stays synchronized.
 - Loot enters the Depot's first empty cubbies (12 slots); press `D` to arrange your build or `X` to discard.
 
@@ -152,7 +158,7 @@ The save path is chosen in this order:
 
 Saves happen after every Delve, gear change, new hero, on quit, and every 30 seconds in camp.
 
-- **Format:** versioned text (`TERMPIRE 1 <checksum>`), explicit `key=value` fields, 64-bit FNV-1a checksum — no serializer dependency.
+- **Format:** versioned text (`TERMPIRE 2 <checksum>`, reads saves from version 1 too), explicit `key=value` fields, 64-bit FNV-1a checksum — no serializer dependency.
 - **Atomic writes:** write and sync `save.txt.tmp`, copy the previous valid save to `save.txt.bak`, then rename over the main save.
 - **Recovery:** if the main file is unreadable, a recovery screen offers the backup, a new hero, or quitting without writing. A corrupt main file is never copied over a good backup.
 - Unknown fields are ignored for forward compatibility; newer format versions are refused and left untouched.
@@ -176,12 +182,15 @@ src/lib.rs               library surface used by the binary
 src/clock.rs             compatibility re-exports of Termforge timing helpers
 src/rng.rs               small seeded xorshift PRNG
 src/app.rs               ShellGame implementation: camp, Depot, Delve, saves
-src/game/mod.rs          hero, run history, loot rolls
-src/game/battle.rs       survivor-style battle simulation
+src/game/mod.rs          hero, profile, run rewards, loot rolls
+src/game/battle.rs       survivor-style battle simulation, XP, boons, waves
+src/game/enemies.rs      enemy profiles, wave rosters, boss schedule
+src/game/boons.rs        level-up boon definitions
+src/game/progression.rs  achievements, permanent unlocks, profile stats
 src/game/biome.rs        infinite blended biome map
 src/game/items.rs        procedural gear, stats, auras, Depot, hero generation
 src/store.rs             save codec, checksums, atomic writes, recovery
-src/ui/                  camp hub, Depot, Delve UI, item art, pixel helpers
+src/ui/                  camp hub, Codex, Depot, Delve UI, hero/item art, pixel helpers
 src/recorder.rs          opt-in deterministic battle capture for the README GIF
 assets/                  README GIF and screenshots
 tools/record-gif/        Termpire storyboard; rendering/encoding via termrec
